@@ -1,0 +1,38 @@
+{
+  "name": "vkblue-template",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VKBlue Template — demo dashboard admin modern dengan Next.js, React, dan CSS tokens.",
+  "scripts": {
+    "dev": "next dev -p 3010",
+    "build": "next build",
+    "start": "next start -p 3010",
+    "typecheck": "tsc --noEmit",
+    "lint": "node --import ./scripts/ts6-hook.mjs ./node_modules/eslint/bin/eslint.js .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "axe": "playwright test e2e/axe.spec.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/funnel-display": "^5.3.1",
+    "@fontsource-variable/funnel-sans": "^5.3.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "typescript6": "npm:typescript@^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

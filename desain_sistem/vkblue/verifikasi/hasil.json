@@ -1,0 +1,221 @@
+{
+  "waktu": "2026-12-31T09:35:51.802Z",
+  "basis": "http://127.0.0.1:3010",
+  "viewport": {
+    "390": {
+      "sideDesktop": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarMenu": {
+        "display": "grid",
+        "lebar": 44,
+        "tinggi": 44
+      },
+      "topbarLogo": {
+        "display": "grid",
+        "lebar": 104,
+        "tinggi": 34
+      },
+      "dock": {
+        "display": "flex",
+        "lebar": 370,
+        "tinggi": 64
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.notif-lencana"
+    },
+    "760": {
+      "sideDesktop": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarMenu": {
+        "display": "grid",
+        "lebar": 44,
+        "tinggi": 44
+      },
+      "topbarLogo": {
+        "display": "grid",
+        "lebar": 104,
+        "tinggi": 34
+      },
+      "dock": {
+        "display": "flex",
+        "lebar": 740,
+        "tinggi": 64
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.chip-periode"
+    },
+    "761": {
+      "sideDesktop": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarMenu": {
+        "display": "grid",
+        "lebar": 42,
+        "tinggi": 42
+      },
+      "topbarLogo": {
+        "display": "grid",
+        "lebar": 179.9,
+        "tinggi": 43
+      },
+      "dock": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.logo-sub"
+    },
+    "900": {
+      "sideDesktop": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarMenu": {
+        "display": "grid",
+        "lebar": 42,
+        "tinggi": 42
+      },
+      "topbarLogo": {
+        "display": "grid",
+        "lebar": 179.9,
+        "tinggi": 43
+      },
+      "dock": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.logo-sub"
+    },
+    "1024": {
+      "sideDesktop": {
+        "display": "flex",
+        "lebar": 232,
+        "tinggi": 876
+      },
+      "topbarMenu": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarLogo": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "dock": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.logo-sub"
+    },
+    "1280": {
+      "sideDesktop": {
+        "display": "flex",
+        "lebar": 252,
+        "tinggi": 876
+      },
+      "topbarMenu": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "topbarLogo": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "dock": {
+        "display": "none",
+        "lebar": 0,
+        "tinggi": 0
+      },
+      "overflowHorizontal": 0,
+      "fontTerkecilPx": 12,
+      "fontTerkecilEl": "span.logo-sub"
+    }
+  },
+  "rail1280": {
+    "lebarSidebar": 72,
+    "dataSide": "ciut",
+    "topbarMenuDisplay": "grid",
+    "navDenganAriaLabel": 6,
+    "navDenganTitle": 6,
+    "totalNav": 6,
+    "ruangTersembunyi": true,
+    "lebarDrawerPx": 297,
+    "ruangDiDrawer": true
+  },
+  "targetSentuh390": {
+    "topbarMenu": {
+      "lebar": 44,
+      "tinggi": 44
+    },
+    "ikonKecil": {
+      "lebar": 44,
+      "tinggi": 44
+    },
+    "paginasiTombol": {
+      "lebar": 44,
+      "tinggi": 44
+    },
+    "segButton": {
+      "lebar": 68,
+      "tinggi": 44
+    },
+    "cip": {
+      "lebar": 95,
+      "tinggi": 44
+    },
+    "kalenderSel": {
+      "lebar": 44,
+      "tinggi": 44
+    },
+    "pengaturanTab": {
+      "lebar": 173,
+      "tinggi": 44
+    },
+    "itemDrawer": {
+      "lebar": 280,
+      "tinggi": 46
+    },
+    "menuItem": {
+      "lebar": 254,
+      "tinggi": 44
+    }
+  },
+  "kontras": {
+    "light": {
+      "inv": "#0c0d10",
+      "invmute": "#a9afb9",
+      "inva": "#7ab7ff",
+      "invmuteDiAtasInv": 8.81,
+      "invaDiAtasInv": 9.29
+    },
+    "dark": {
+      "inv": "#0b62e4",
+      "invmute": "#e3edff",
+      "inva": "#e8f1ff",
+      "invmuteDiAtasInv": 4.59,
+      "invaDiAtasInv": 4.76
+    }
+  }
+}

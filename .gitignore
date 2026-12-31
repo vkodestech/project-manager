@@ -1,0 +1,25 @@
+# Dependensi
+node_modules/
+
+# Build & cache
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+playwright-report/
+
+# Prisma client dihasilkan ulang oleh `prisma generate`
+src/generated/
+
+# Environment (jangan pernah commit nilai nyata)
+.env
+.env.*
+!.env.example
+
+# OS / editor / tooling lokal
+.DS_Store
+*.log
+.playwright-mcp/

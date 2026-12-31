@@ -1,0 +1,229 @@
+// Skema database Project Manager — multi-tim sejak MVP.
+// PostgreSQL + Prisma ORM 7.
+//
+// Konvensi:
+// - Semua timestamp memakai timestamptz(3) (UTC).
+// - Semua email disimpan huruf kecil. Aplikasi menormalkan di boundary
+//   (src/domain/invitations.ts) dan database menjaga lewat CHECK constraint
+//   yang ditambahkan di migration init.
+// - Setiap data proyek/tugas selalu berada di bawah satu Team. Task mewarisi
+//   teamId dari Project; ChecklistItem & Comment mewarisi dari Task. Tidak ada
+//   query data proyek/tugas yang boleh berjalan tanpa scope teamId + cek
+//   keanggotaan (lihat src/domain/authz.ts).
+//
+// Catatan: Prisma tidak mendukung partial unique index / CHECK constraint di
+// schema. Keduanya ditambahkan secara manual di akhir
+// prisma/migrations/20261231120000_init/migration.sql dan harus dipertahankan
+// bila membuat migration baru.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TeamRole {
+  ADMIN
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique @db.VarChar(320)
+  name         String   @db.VarChar(120)
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  memberships        TeamMembership[]
+  sentInvitations    TeamInvitation[]    @relation("TeamInvitationInvitedBy")
+  createdProjects    Project[]           @relation("ProjectCreatedBy")
+  assignedTasks      Task[]              @relation("TaskAssignee")
+  createdTasks       Task[]              @relation("TaskCreatedBy")
+  comments           Comment[]
+  passwordResetTokens PasswordResetToken[]
+  sessions           Session[]
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String   @db.VarChar(120)
+  slug      String   @unique @db.VarChar(80)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  memberships TeamMembership[]
+  invitations TeamInvitation[]
+  projects    Project[]
+}
+
+// Satu baris per (team, user). Primary key komposit sekaligus menjamin
+// unique(teamId, userId). Index userId untuk daftar tim milik seorang user.
+model TeamMembership {
+  teamId    String
+  userId    String
+  role      TeamRole @default(MEMBER)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+}
+
+// tokenHash = SHA-256 hex dari token acak (64 karakter). Token plaintext hanya
+// dikirim ke email/pengguna dan tidak pernah disimpan.
+//
+// Undangan "aktif" = acceptedAt IS NULL AND revokedAt IS NULL. Satu email hanya
+// boleh punya satu undangan aktif per tim; dijaga oleh partial unique index
+// "TeamInvitation_active_team_email_key" di migration. Undangan kedaluwarsa
+// harus di-revoke (revokedAt diisi) sebelum mengundang ulang email yang sama.
+model TeamInvitation {
+  id          String    @id @default(cuid())
+  teamId      String
+  email       String    @db.VarChar(320)
+  role        TeamRole  @default(MEMBER)
+  tokenHash   String    @unique @db.VarChar(64)
+  invitedById String
+  expiresAt   DateTime  @db.Timestamptz(3)
+  acceptedAt  DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  team      Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  invitedBy User @relation("TeamInvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([teamId, email])
+  @@index([email])
+}
+
+// Nama proyek unik per tim (termasuk proyek yang sudah diarsipkan) agar tidak
+// ada dua proyek bernama sama dalam satu tim. Proyek tidak dapat dipindah tim.
+model Project {
+  id          String    @id @default(cuid())
+  teamId      String
+  name        String    @db.VarChar(160)
+  description String?   @db.Text
+  archivedAt  DateTime? @db.Timestamptz(3)
+  createdById String
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  team      Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  tasks     Task[]
+
+  @@unique([teamId, name])
+  @@index([teamId])
+  @@index([teamId, archivedAt])
+}
+
+// teamId task diturunkan dari Project.teamId; assignee wajib anggota tim yang
+// sama — dijaga di service layer (bukan constraint DB) dan diuji di release gate.
+//
+// Urutan Board: position adalah urutan 0-based di dalam (projectId, status).
+// Sengaja TIDAK ada unique(projectId, status, position): drag-and-drop
+// menggeser banyak kartu sekaligus dan unique constraint langsung akan
+// bentrok di tengah transaksi (butuh deferred constraint / dua fase). Service
+// reorder wajib berjalan dalam satu transaksi dan menulis ulang position
+// secara berurutan; index (projectId, status, position) membuat pembacaan
+// kolom Board dan pengecekan konsistensi tetap cepat.
+model Task {
+  id          String       @id @default(cuid())
+  projectId   String
+  title       String       @db.VarChar(200)
+  description String?      @db.Text
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  assigneeId  String?
+  dueDate     DateTime?    @db.Date
+  position    Int
+  // Dinaikkan setiap perubahan tugas; dipakai untuk kontrol konkurensi Board (409).
+  version     Int          @default(0)
+  createdById String
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignee       User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy      User            @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  checklistItems ChecklistItem[]
+  comments       Comment[]
+
+  @@index([projectId, status, position])
+  @@index([assigneeId])
+}
+
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  taskId    String
+  content   String   @db.VarChar(500)
+  isDone    Boolean  @default(false)
+  position  Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  // Index komposit (taskId, createdAt) juga melayani query berdasarkan taskId.
+  @@index([taskId, createdAt])
+  @@index([authorId])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime  @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

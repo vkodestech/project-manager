@@ -1,0 +1,23 @@
+# PostgreSQL 16 untuk pengembangan lokal. Jangan dijalankan di produksi.
+# Jalankan manual bila perlu: docker compose up -d db
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: project-man-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: project_manager
+      POSTGRES_PASSWORD: project_manager
+      POSTGRES_DB: project_manager
+    ports:
+      - "5433:5432"
+    volumes:
+      - project-man-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U project_manager -d project_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  project-man-pgdata:
