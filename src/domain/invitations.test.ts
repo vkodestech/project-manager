@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertInviter,
+  buildInvitationUrl,
   createInvitationExpiry,
   EMAIL_MAX_LENGTH,
   InvalidEmailError,
@@ -10,8 +11,11 @@ import {
   isInvitationAcceptable,
   isInvitationActive,
   isValidEmail,
+  isValidInvitationTokenFormat,
   normalizeEmail,
   prepareInvitation,
+  readInvitationToken,
+  validateInvitationCreate,
   type InvitationTimestamps,
 } from './invitations';
 import { generateToken, hashToken } from './tokens';
@@ -165,5 +169,82 @@ describe('prepareInvitation: token disimpan sebagai hash, email lowercase', () =
         }),
       ).toThrow(InvalidInvitationError);
     }
+  });
+});
+
+describe('tautan dan format token undangan', () => {
+  it('menaruh token di fragmen URL agar tidak terkirim ke server', () => {
+    const token = generateToken();
+    const url = buildInvitationUrl('https://pm.example.com/', token);
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/undangan');
+    expect(parsed.search).toBe('');
+    expect(parsed.hash).toBe(`#token=${token}`);
+    expect(buildInvitationUrl('http://localhost:3000///', token)).toBe(
+      `http://localhost:3000/undangan#token=${token}`,
+    );
+  });
+
+  it('memvalidasi format token base64url 32–128 karakter', () => {
+    const token = generateToken();
+    expect(token).toHaveLength(43);
+    expect(isValidInvitationTokenFormat(token)).toBe(true);
+    expect(isValidInvitationTokenFormat('a'.repeat(32))).toBe(true);
+    expect(isValidInvitationTokenFormat('a'.repeat(128))).toBe(true);
+    expect(isValidInvitationTokenFormat('a'.repeat(31))).toBe(false);
+    expect(isValidInvitationTokenFormat('a'.repeat(129))).toBe(false);
+    expect(isValidInvitationTokenFormat('token dengan spasi'.padEnd(32, 'x'))).toBe(false);
+    expect(isValidInvitationTokenFormat(`${token}\n`)).toBe(false);
+    expect(isValidInvitationTokenFormat('')).toBe(false);
+  });
+});
+
+describe('validasi input buat undangan', () => {
+  it('menerima email dan peran valid, lalu menormalkan email', () => {
+    expect(validateInvitationCreate({ email: '  Calon@Example.COM ', role: 'MEMBER' })).toEqual({
+      ok: true,
+      value: { email: 'calon@example.com', role: 'MEMBER' },
+    });
+    expect(validateInvitationCreate({ email: 'admin@example.com', role: 'ADMIN' })).toEqual({
+      ok: true,
+      value: { email: 'admin@example.com', role: 'ADMIN' },
+    });
+  });
+
+  it('menolak email kosong, format salah, dan peran di luar ADMIN/MEMBER', () => {
+    expect(validateInvitationCreate({ email: '   ', role: 'MEMBER' })).toEqual({
+      ok: false,
+      fields: { email: 'Email wajib diisi.' },
+    });
+    expect(validateInvitationCreate({ email: 'bukan-email', role: 'MEMBER' })).toEqual({
+      ok: false,
+      fields: { email: 'Format email tidak valid.' },
+    });
+    expect(validateInvitationCreate({ email: 'a@example.com', role: 'OWNER' })).toEqual({
+      ok: false,
+      fields: { role: 'Peran harus Admin atau Anggota.' },
+    });
+    expect(validateInvitationCreate({})).toEqual({
+      ok: false,
+      fields: { email: 'Email wajib diisi.', role: 'Peran harus Admin atau Anggota.' },
+    });
+    expect(validateInvitationCreate({ email: 123, role: null })).toEqual({
+      ok: false,
+      fields: { email: 'Email wajib diisi.', role: 'Peran harus Admin atau Anggota.' },
+    });
+  });
+});
+
+describe('readInvitationToken', () => {
+  it('mengembalikan token valid setelah trim', () => {
+    const token = generateToken();
+    expect(readInvitationToken({ token: `  ${token}  ` })).toBe(token);
+  });
+
+  it('mengembalikan null untuk token hilang, bukan string, atau format salah', () => {
+    expect(readInvitationToken({})).toBeNull();
+    expect(readInvitationToken({ token: 123 })).toBeNull();
+    expect(readInvitationToken({ token: 'pendek' })).toBeNull();
+    expect(readInvitationToken({ token: '../etc/passwd' })).toBeNull();
   });
 });

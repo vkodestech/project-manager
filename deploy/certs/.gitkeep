@@ -1,0 +1,3 @@
+Sertifikat TLS produksi (fullchain.pem, privkey.pem) diletakkan di folder ini
+atau diarahkan lewat CERTS_DIR saat menjalankan docker-compose.prod.yml.
+Jangan commit sertifikat atau kunci privat.

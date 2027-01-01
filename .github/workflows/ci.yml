@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, typecheck, unit, build
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://project_manager:project_manager@localhost:5432/project_manager?schema=public
+      SESSION_SECRET: ci-only-session-secret-minimal-32-bytes-long
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: E2E Playwright + axe + performa
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: project_manager
+          POSTGRES_PASSWORD: project_manager
+          POSTGRES_DB: project_manager
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U project_manager -d project_manager"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://project_manager:project_manager@localhost:5432/project_manager?schema=public
+      SESSION_SECRET: ci-only-session-secret-minimal-32-bytes-long
+      APP_URL: http://localhost:3000
+      CI: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:deploy
+      - run: npx playwright install --with-deps chromium
+      - name: E2E permanen (isolasi, alur, axe, ops)
+        run: npm run test:e2e
+      - name: Performa Board 200 tugas (build produksi)
+        run: npm run test:perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  container:
+    name: Image Docker, migrasi, smoke test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: project_manager
+          POSTGRES_PASSWORD: project_manager
+          POSTGRES_DB: project_manager
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U project_manager -d project_manager"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://project_manager:project_manager@127.0.0.1:5432/project_manager?schema=public
+      SESSION_SECRET: ci-only-session-secret-minimal-32-bytes-long
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validasi konfigurasi Docker Compose produksi
+        run: docker compose --env-file deploy/env.production.example -f docker-compose.prod.yml config -q
+      - name: Build image migrator dan runner
+        run: |
+          docker build --target migrator -t project-man:migrator .
+          docker build --target runner -t project-man:runner .
+      - name: Terapkan migrasi lewat container migrator
+        run: docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" project-man:migrator
+      - name: Smoke test container runner
+        run: |
+          docker run -d --name project-man-app --network host \
+            -e NODE_ENV=production \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e SESSION_SECRET="$SESSION_SECRET" \
+            -e APP_URL="http://127.0.0.1:3000" \
+            -e PREFLIGHT_ALLOW_HTTP=1 \
+            -e PREFLIGHT_SKIP_SMTP=1 \
+            project-man:runner
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health -o /tmp/health.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          cat /tmp/health.json || true
+          test "$ready" = "1"
+          grep -q '"status":"ok"' /tmp/health.json
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/masuk)"
+          test "$code" = "200"
+          csrf="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/api/auth/login -H 'Content-Type: application/json' -d '{}')"
+          test "$csrf" = "403"
+      - name: Log container saat gagal
+        if: failure()
+        run: docker logs project-man-app || true
+      - name: Bersihkan container
+        if: always()
+        run: docker rm -f project-man-app || true

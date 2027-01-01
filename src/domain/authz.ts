@@ -22,6 +22,8 @@
 
 import type { TeamRole } from './teams';
 
+export type { TeamRole };
+
 export interface TeamMembership {
   readonly teamId: string;
   readonly userId: string;

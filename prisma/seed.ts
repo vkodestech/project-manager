@@ -1,14 +1,16 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { hashPassword } from '../src/lib/password';
 
 /**
  * Seed data demo netral dan idempoten: 2 tim, 2 proyek, 2 pengguna, 2 tugas.
  * Jalankan dengan `npm run db:seed` setelah database lokal siap.
  *
- * Catatan hari 1: login belum diimplementasikan, sehingga passwordHash sengaja
- * diisi placeholder yang tidak dapat dipakai login. Pada hari 2–3, ganti dengan
- * hash scrypt/argon2 dari password demo yang berasal dari environment lokal.
+ * Akun demo: bila SEED_DEMO_PASSWORD diatur (minimal 8 karakter), akun demo
+ * yang masih memakai placeholder akan diberi hash Argon2id dari password
+ * tersebut sehingga dapat dipakai login lokal. Tanpa env itu, akun demo tetap
+ * memakai placeholder yang tidak dapat dipakai login.
  */
 
 const DEMO_PASSWORD_HASH_PLACEHOLDER = 'disabled:login-belum-diimplementasikan';
@@ -22,15 +24,27 @@ const adapter = new PrismaPg({ connectionString });
 const prisma = new PrismaClient({ adapter });
 
 async function main(): Promise<void> {
+  const demoPassword = process.env.SEED_DEMO_PASSWORD;
+  let demoPasswordHash: string | null = null;
+  if (demoPassword) {
+    if (demoPassword.length < 8) {
+      throw new Error('SEED_DEMO_PASSWORD minimal 8 karakter.');
+    }
+    demoPasswordHash = await hashPassword(demoPassword);
+  }
+
   const admin = await prisma.user.upsert({
     where: { email: 'admin@demo.local' },
     update: { name: 'Admin Demo' },
     create: {
       email: 'admin@demo.local',
       name: 'Admin Demo',
-      passwordHash: DEMO_PASSWORD_HASH_PLACEHOLDER,
+      passwordHash: demoPasswordHash ?? DEMO_PASSWORD_HASH_PLACEHOLDER,
     },
   });
+  if (demoPasswordHash && admin.passwordHash.startsWith('disabled:')) {
+    await prisma.user.update({ where: { id: admin.id }, data: { passwordHash: demoPasswordHash } });
+  }
 
   const member = await prisma.user.upsert({
     where: { email: 'anggota@demo.local' },
@@ -38,9 +52,12 @@ async function main(): Promise<void> {
     create: {
       email: 'anggota@demo.local',
       name: 'Anggota Demo',
-      passwordHash: DEMO_PASSWORD_HASH_PLACEHOLDER,
+      passwordHash: demoPasswordHash ?? DEMO_PASSWORD_HASH_PLACEHOLDER,
     },
   });
+  if (demoPasswordHash && member.passwordHash.startsWith('disabled:')) {
+    await prisma.user.update({ where: { id: member.id }, data: { passwordHash: demoPasswordHash } });
+  }
 
   const alpha = await prisma.team.upsert({
     where: { slug: 'alpha-studio' },

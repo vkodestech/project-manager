@@ -215,6 +215,18 @@ model Session {
   @@index([userId])
 }
 
+// Jejak percobaan autentikasi untuk rate limit (login gagal, daftar, reset).
+// `bucket` = SHA-256 hex dari scope + email/IP — email dan IP mentah tidak
+// disimpan di tabel ini. Baris lama dibersihkan oleh service secara berkala.
+model AuthAttempt {
+  id        String   @id @default(cuid())
+  bucket    String   @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([bucket, createdAt])
+  @@index([createdAt])
+}
+
 model PasswordResetToken {
   id        String    @id @default(cuid())
   userId    String

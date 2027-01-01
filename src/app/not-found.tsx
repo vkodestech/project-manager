@@ -9,16 +9,16 @@ export default function NotFound() {
   return (
     <main id="konten" className="page">
       <header className="hero">
-        <p className="eyebrow">404 · Halaman tidak ditemukan</p>
-        <h1>Halaman yang kamu cari tidak tersedia</h1>
+        <p className="eyebrow">404 · Tidak ditemukan</p>
+        <h1>Halaman atau proyek tidak ditemukan</h1>
         <p className="lead">
-          Alamat yang kamu buka tidak ada atau sudah dipindahkan. Kembali ke halaman utama untuk
+          Alamat yang Anda buka tidak ada atau sudah dipindahkan. Kembali ke halaman Proyek untuk
           melanjutkan.
         </p>
       </header>
       <div className="aksi">
-        <Link href="/" className="tombol tombol-utama">
-          Kembali ke halaman utama
+        <Link href="/proyek" className="tombol tombol-utama">
+          Kembali ke Proyek
         </Link>
       </div>
     </main>

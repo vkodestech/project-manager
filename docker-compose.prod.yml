@@ -1,0 +1,108 @@
+# Docker Compose produksi Project Manager.
+#
+# Pemakaian (dari akar repo):
+#   cp deploy/env.production.example .env.production
+#   # isi nilai nyata (jangan commit .env.production)
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#
+# Urutan start: db (healthy) → migrate (selesai sekali, exit 0) → app (healthy) → nginx.
+# Port aplikasi tidak dipublikasikan ke host; satu-satunya pintu masuk adalah nginx
+# (80/443). Isi sertifikat TLS di deploy/certs/fullchain.pem & privkey.pem.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-project_manager}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      POSTGRES_DB: ${POSTGRES_DB:-project_manager}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-project_manager} -d ${POSTGRES_DB:-project_manager}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    image: project-man:migrator
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-project_manager}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-project_manager}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  app:
+    build:
+      context: .
+      target: runner
+    image: project-man:runner
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-project_manager}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-project_manager}?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET wajib diisi}
+      APP_URL: ${APP_URL:?APP_URL wajib diisi}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST wajib diisi}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM wajib diisi}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/project-man.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${CERTS_DIR:-./deploy/certs}:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:

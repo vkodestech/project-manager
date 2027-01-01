@@ -1,0 +1,21 @@
+[Unit]
+Description=Backup harian PostgreSQL Project Manager
+Documentation=file:///srv/project-man/docs/OPERASI.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/project-man
+# File berisi DATABASE_URL, BACKUP_DIR, BACKUP_KEEP (mode 0600, milik operator).
+EnvironmentFile=/etc/project-man/backup.env
+ExecStart=/usr/bin/env bash /srv/project-man/scripts/backup-db.sh
+User=projectman
+Group=projectman
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/mnt/backup/project-man
+NoNewPrivileges=true

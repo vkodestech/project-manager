@@ -1,0 +1,23 @@
+# Jangan pernah menyalin rahasia (.env) atau artefak lokal ke build context.
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+*.tsbuildinfo
+next-env.d.ts
+src/generated
+
+# Data & artefak lokal yang tidak boleh masuk image
+backups
+.mail-outbox
+test-results
+playwright-report
+coverage
+.playwright-mcp
+desain_sistem
+
+# Berkas OS/editor
+.DS_Store
+*.log

@@ -32,41 +32,73 @@
   --r-kecil: 12px;
   --r-dalam: 10px;
   --r-pil: 999px;
+  --side-w: 252px;
+  --top-h: 56px;
+  --sky: #6eb1ff;
+  --inv: #0c0d10;
+  --invink: #f7f8fa;
+  --invmute: #a9afb9;
+  --invline: rgba(255, 255, 255, 0.14);
+  --invsoft: rgba(255, 255, 255, 0.09);
+  --inva: #7ab7ff;
   --bayangan-panel: 0 18px 50px rgba(12, 13, 16, 0.14), 0 2px 8px rgba(12, 13, 16, 0.06);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  --f-display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --f-body: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --f-label: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --title: 15px;
+  --text: 14px;
+  --small: 13px;
+  --tiny: 12px;
+
+  --f-display: 'Funnel Display Variable', 'Funnel Display', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --f-body: 'Funnel Sans Variable', 'Funnel Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --f-label: 'Funnel Sans Variable', 'Funnel Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --f-logo: 'Archivo Variable', 'Archivo', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (min-width: 1360px) and (min-height: 780px) {
   :root {
-    color-scheme: dark;
-    --bg: #08090b;
-    --card: #15171a;
-    --ink: #f3f5f8;
-    --mute: #989da6;
-    --line: #26292e;
-    --grid: #1d2024;
-    --track: #1f2226;
-    --soft: #282c32;
-
-    --blue: #1558c8;
-    --act: #0b62e4;
-    --tint: #14294a;
-    --tintink: #8cc2ff;
-    --brand-teks: #62abff;
-
-    --okink: #84e5bd;
-    --okbg: #112e24;
-    --warnink: #f4cb7d;
-    --warnbg: #2f2614;
-    --badink: #ffa39a;
-    --badbg: #351a18;
-
-    --bayangan-panel: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
+    --title: 16px;
+    --text: 15px;
+    --small: 14px;
+    --tiny: 13px;
   }
+}
+
+@media (max-width: 999px) {
+  :root {
+    --title: 16px;
+    --text: 15px;
+    --small: 14px;
+    --tiny: 13px;
+  }
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #08090b;
+  --card: #15171a;
+  --ink: #f3f5f8;
+  --mute: #989da6;
+  --line: #26292e;
+  --grid: #1d2024;
+  --track: #1f2226;
+  --soft: #282c32;
+
+  --blue: #1558c8;
+  --act: #0b62e4;
+  --tint: #14294a;
+  --tintink: #8cc2ff;
+  --brand-teks: #62abff;
+  --sky: #62abff;
+
+  --okink: #84e5bd;
+  --okbg: #112e24;
+  --warnink: #f4cb7d;
+  --warnbg: #2f2614;
+  --badink: #ffa39a;
+  --badbg: #351a18;
+
+  --bayangan-panel: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
 }
 
 *,
@@ -86,8 +118,9 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--f-body);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--text);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -104,8 +137,8 @@ h1,
 h2,
 h3 {
   font-family: var(--f-display);
-  font-weight: 650;
-  letter-spacing: -0.025em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.15;
 }
 
@@ -163,7 +196,7 @@ svg {
   border-radius: var(--r-pil);
   background: var(--act);
   color: #fff;
-  font-size: 13px;
+  font-size: var(--small);
   font-weight: 600;
   transform: translateY(-160%);
   transition: transform 0.18s var(--ease);
@@ -191,23 +224,21 @@ svg {
 }
 
 .eyebrow {
-  font-family: var(--f-label);
-  font-size: 11px;
+  font-family: var(--f-body);
+  font-size: var(--tiny);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--brand-teks);
+  color: var(--tintink);
 }
 
 .hero h1 {
-  font-size: clamp(30px, 5vw, 44px);
-  letter-spacing: -0.035em;
+  font-size: var(--title);
+  letter-spacing: -0.02em;
 }
 
 .lead {
   max-width: 620px;
   color: var(--mute);
-  font-size: 15px;
+  font-size: var(--text);
   line-height: 1.55;
 }
 
@@ -223,7 +254,7 @@ svg {
 }
 
 .kartu h2 {
-  font-size: 17px;
+  font-size: var(--title);
 }
 
 .daftar-siap {
@@ -239,7 +270,7 @@ svg {
   background: var(--grid);
   border-radius: var(--r-kecil);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: var(--small);
 }
 
 .daftar-siap .lencana {
@@ -253,8 +284,8 @@ svg {
   gap: 5px;
   padding: 3px 9px;
   border-radius: var(--r-pil);
-  font-family: var(--f-label);
-  font-size: 10.5px;
+  font-family: var(--f-body);
+  font-size: var(--tiny);
   font-weight: 600;
   letter-spacing: 0.02em;
   background: var(--tint);
@@ -274,7 +305,7 @@ svg {
 
 .catatan {
   color: var(--mute);
-  font-size: 12.5px;
+  font-size: var(--small);
   line-height: 1.55;
 }
 
@@ -283,13 +314,13 @@ svg {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 18px;
   border-radius: var(--r-pil);
   border: 1px solid transparent;
   background: var(--card);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--small);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -314,8 +345,8 @@ svg {
 }
 
 .kode {
-  font-family: var(--f-label);
-  font-size: 12px;
+  font-family: var(--f-body);
+  font-size: var(--tiny);
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--track);
@@ -326,4 +357,265 @@ svg {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+
+/* Formulir autentikasi */
+.auth-wrap {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 32px 20px;
+}
+
+.auth-kartu {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 440px;
+  padding: 26px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--bayangan-panel);
+}
+
+.auth-merek {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 9px;
+  min-height: 44px;
+  font-family: var(--f-logo);
+  font-size: var(--title);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.03em;
+}
+
+.auth-merek-tanda {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--act);
+  color: #fff;
+  font-family: var(--f-body);
+  font-size: var(--tiny);
+  font-weight: 700;
+  font-stretch: normal;
+  letter-spacing: normal;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-header h1 {
+  font-size: var(--title);
+  letter-spacing: -0.02em;
+}
+
+.form-sub {
+  color: var(--mute);
+  font-size: var(--text);
+  line-height: 1.5;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  font-size: var(--small);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.form-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-kecil);
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--text);
+  line-height: 1.4;
+}
+
+.form-input::placeholder {
+  color: var(--mute);
+}
+
+.form-input[aria-invalid='true'] {
+  border-color: var(--badink);
+}
+
+.form-hint {
+  color: var(--mute);
+  font-size: var(--small);
+  line-height: 1.5;
+}
+
+.form-error {
+  color: var(--badink);
+  font-size: var(--small);
+  line-height: 1.45;
+}
+
+.form-alert {
+  padding: 12px 14px;
+  border-radius: var(--r-kecil);
+  border: 1px solid transparent;
+  font-size: var(--small);
+  line-height: 1.5;
+}
+
+.form-alert.galat {
+  background: var(--badbg);
+  color: var(--badink);
+  border-color: color-mix(in srgb, var(--badink) 25%, transparent);
+}
+
+.form-alert.success {
+  background: var(--okbg);
+  color: var(--okink);
+  border-color: color-mix(in srgb, var(--okink) 25%, transparent);
+}
+
+.form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.form-submit {
+  width: 100%;
+  min-height: 44px;
+}
+
+.tombol:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.form-tautan {
+  color: var(--mute);
+  font-size: var(--small);
+  line-height: 1.5;
+}
+
+.tautan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--brand-teks);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.tautan:hover {
+  text-decoration-thickness: 2px;
+}
+
+.tautan-tombol {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* Ringkasan undangan tim (halaman /undangan) */
+.undangan-ringkas {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--grid);
+}
+
+.undangan-ikon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--tint);
+  color: var(--tintink);
+}
+
+.undangan-teks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.undangan-teks .eyebrow {
+  margin-bottom: 0;
+  color: var(--mute);
+}
+
+.undangan-tim {
+  font-family: var(--f-display);
+  font-size: var(--title);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 32px 16px 48px;
+  }
+
+  .auth-wrap {
+    padding: 20px 16px;
+  }
+
+  .auth-kartu {
+    padding: 20px 16px;
+  }
+
+  .form-input {
+    font-size: var(--title);
+  }
+
+  .kartu {
+    padding: 18px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

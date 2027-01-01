@@ -114,6 +114,41 @@ export function removeTeamMember(
   return { ok: true, members: members.filter((member) => member.userId !== targetUserId) };
 }
 
+/* ---------- Validasi & slug tim (F3/onboarding) ---------- */
+
+export const TEAM_NAME_MAX = 80;
+
+export type TeamNameValidation =
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly message: string };
+
+export function validateTeamName(raw: unknown): TeamNameValidation {
+  if (typeof raw !== 'string') return { ok: false, message: 'Nama tim wajib diisi.' };
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length === 0) return { ok: false, message: 'Nama tim wajib diisi.' };
+  if (name.length > TEAM_NAME_MAX) {
+    return { ok: false, message: `Nama tim maksimal ${TEAM_NAME_MAX} karakter.` };
+  }
+  return { ok: true, name };
+}
+
+/**
+ * Dasar slug dari nama tim: huruf kecil, angka, tanda hubung. Bila nama tidak
+ * menghasilkan karakter yang bisa dipakai (mis. hanya simbol), kembalikan
+ * "tim". Service menambahkan akhiran acak agar unik.
+ */
+export function teamSlugBase(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return slug.length > 0 ? slug : 'tim';
+}
+
 /**
  * Ubah peran anggota (mis. promosikan MEMBER menjadi ADMIN untuk transfer
  * admin). Menolak menurunkan ADMIN terakhir menjadi MEMBER.

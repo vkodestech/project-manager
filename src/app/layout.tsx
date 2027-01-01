@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { cookies } from 'next/headers';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/funnel-display/wght.css';
+import '@fontsource-variable/funnel-sans/wght.css';
 import './globals.css';
+import './shell.css';
 
 export const metadata: Metadata = {
   title: {
@@ -21,9 +26,13 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const store = await cookies();
+  const tema = store.get('vk-tema')?.value === 'dark' ? 'dark' : 'light';
+  const sisi = store.get('vk-side')?.value === 'ciut' ? 'ciut' : 'lebar';
+
   return (
-    <html lang="id">
+    <html lang="id" data-theme={tema} data-side={sisi}>
       <body>
         <a className="lewati" href="#konten">
           Lewati ke konten utama

@@ -27,6 +27,8 @@ export const INVITATION_TTL_MS = INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 // Validasi sengaja konservatif: satu @, ada domain bertitik, tanpa spasi.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Token undangan = 32 byte acak dalam base64url (43 karakter); terima 32–128 karakter. */
+const INVITATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 export class InvalidEmailError extends Error {
   readonly code = 'INVALID_EMAIL' as const;
@@ -140,4 +142,58 @@ export function prepareInvitation(input: PrepareInvitationInput): InvitationDraf
 /** Guard pengiriman undangan: hanya ADMIN tim yang sama. */
 export function assertInviter(membership: TeamMembership | null | undefined, teamId: string): TeamMembership {
   return assertCanInviteMember(membership, teamId);
+}
+
+/** Token undangan dikirim lewat fragmen URL agar tidak tercatat di log akses/proxy. */
+export function buildInvitationUrl(appUrl: string, token: string): string {
+  const base = appUrl.replace(/\/+$/, '');
+  return `${base}/undangan#token=${encodeURIComponent(token)}`;
+}
+
+export function isValidInvitationTokenFormat(value: string): boolean {
+  return INVITATION_TOKEN_PATTERN.test(value);
+}
+
+export interface InvitationCreateInput {
+  readonly email: string;
+  readonly role: TeamRole;
+}
+
+export type InvitationCreateValidation =
+  | { readonly ok: true; readonly value: InvitationCreateInput }
+  | { readonly ok: false; readonly fields: Record<string, string> };
+
+/** Validasi input undangan: email dinormalkan, peran hanya ADMIN atau MEMBER. */
+export function validateInvitationCreate(body: Record<string, unknown>): InvitationCreateValidation {
+  const fields: Record<string, string> = {};
+  let email = '';
+  if (typeof body.email !== 'string' || body.email.trim().length === 0) {
+    fields.email = 'Email wajib diisi.';
+  } else {
+    try {
+      email = normalizeEmail(body.email);
+    } catch (error) {
+      if (error instanceof InvalidEmailError) fields.email = 'Format email tidak valid.';
+      else throw error;
+    }
+  }
+
+  let role: TeamRole | null = null;
+  if (body.role === 'ADMIN' || body.role === 'MEMBER') {
+    role = body.role;
+  } else {
+    fields.role = 'Peran harus Admin atau Anggota.';
+  }
+
+  if (Object.keys(fields).length > 0 || role === null) {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { email, role } };
+}
+
+/** Ambil token dari body; format salah diperlakukan sama dengan token tidak ditemukan. */
+export function readInvitationToken(body: Record<string, unknown>): string | null {
+  if (typeof body.token !== 'string') return null;
+  const token = body.token.trim();
+  return isValidInvitationTokenFormat(token) ? token : null;
 }

@@ -23,3 +23,15 @@ src/generated/
 .DS_Store
 *.log
 .playwright-mcp/
+
+# Outbox email pengembangan lokal (berisi token reset; jangan di-commit)
+.mail-outbox/
+
+# Backup database lokal (berisi data; jangan di-commit)
+backups/
+
+# Sertifikat TLS & env produksi (jangan pernah di-commit)
+deploy/certs/*
+!deploy/certs/.gitkeep
+.env.production
+.env.production.*
