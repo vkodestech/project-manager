@@ -30,7 +30,7 @@ function mapComment(row: CommentRow, viewer: CommentViewer): CommentView {
   };
 }
 
-/** Semua komentar satu tugas, terurut kronologis (createdAt lalu id). */
+/** All comments for one task, ordered chronologically (createdAt then id). */
 export async function listComments(
   taskId: string,
   viewer: CommentViewer,
@@ -43,7 +43,7 @@ export async function listComments(
   return sortComments(rows.map((row) => mapComment(row, viewer)));
 }
 
-/** Tambah komentar; null bila tugas sudah tidak ada (balapan penghapusan). */
+/** Add a comment; null when the task no longer exists (deletion race). */
 export async function createComment(
   taskId: string,
   authorId: string,
@@ -64,8 +64,8 @@ export type DeleteCommentResult =
   | { readonly ok: false; readonly code: 'NOT_FOUND' | 'FORBIDDEN' };
 
 /**
- * Hapus komentar milik sendiri (MEMBER) atau komentar siapa pun (ADMIN).
- * Komentar di luar tugas yang dimaksud → NOT_FOUND (tidak membocorkan).
+ * Delete your own comment (MEMBER) or anyone's comment (ADMIN).
+ * A comment outside the given task → NOT_FOUND (no leaking).
  */
 export async function deleteComment(
   taskId: string,

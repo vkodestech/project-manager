@@ -26,7 +26,7 @@ function percentile(sorted: readonly number[], p: number): number {
   return sorted[index] ?? Number.NaN;
 }
 
-test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
+test.describe('Board performance with 200 tasks (PRD 11.3)', () => {
   test.setTimeout(240_000);
 
   const userIds: string[] = [];
@@ -37,17 +37,17 @@ test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
   let tasks: TaskRef[] = [];
 
   test.beforeAll(async () => {
-    admin = await registerUser('Admin Perf');
+    admin = await registerUser('Perf Admin');
     userIds.push(admin.id);
-    team = await createTeam(admin.cookie, uniqueName('Tim Perf'));
+    team = await createTeam(admin.cookie, uniqueName('Perf Team'));
     teamIds.push(team.id);
-    project = await createProject(admin.cookie, team.id, uniqueName('Proyek Perf'));
+    project = await createProject(admin.cookie, team.id, uniqueName('Perf Project'));
 
     const created: TaskRef[] = [];
     for (let i = 0; i < TASK_COUNT; i += 1) {
       created.push(
-        await createTask(admin.cookie, team.id, project.id, `Tugas performa ${i + 1}`, {
-          description: `Deskripsi tugas performa nomor ${i + 1}`,
+        await createTask(admin.cookie, team.id, project.id, `Performance task ${i + 1}`, {
+          description: `Performance task description number ${i + 1}`,
           status: STATUSES[i % STATUSES.length],
           priority: PRIORITIES[i % PRIORITIES.length],
         }),
@@ -62,14 +62,14 @@ test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
     await closeDb();
   });
 
-  test('5 run navigasi Board sampai kartu siap: p50 & p95 < 2 detik pada build produksi', async ({
+  test('5 Board navigation runs until cards are ready: p50 & p95 < 2 seconds on a production build', async ({
     page,
   }) => {
     await loginViaUi(page, admin.email);
     const lastTask = tasks[tasks.length - 1];
-    if (!lastTask) throw new Error('tugas performa tidak tersedia');
+    if (!lastTask) throw new Error('performance tasks are not available');
 
-    const boardUrl = `/board?proyek=${project.id}`;
+    const boardUrl = `/board?project=${project.id}`;
     const runs: number[] = [];
 
     for (let run = 0; run < RUNS; run += 1) {
@@ -77,7 +77,7 @@ test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
       await page.goto(boardUrl, { waitUntil: 'domcontentloaded' });
       await expect(page.locator(`#task-${lastTask.id}`)).toBeVisible();
       await expect
-        .poll(async () => page.locator('.kartu-tugas').count(), { timeout: 10_000 })
+        .poll(async () => page.locator('.task-card').count(), { timeout: 10_000 })
         .toBe(TASK_COUNT);
       await page.evaluate(
         () =>
@@ -87,8 +87,8 @@ test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
       );
       const duration = Math.round(performance.now() - started);
       runs.push(duration);
-      // Setiap run harus merender seluruh kartu dan tetap bisa dioperasikan.
-      await expect(page.locator('.kartu-tugas').first()).toBeVisible();
+      // Every run must render all cards and remain operable.
+      await expect(page.locator('.task-card').first()).toBeVisible();
     }
 
     const sorted = [...runs].sort((a, b) => a - b);
@@ -114,7 +114,7 @@ test.describe('Performa Board 200 tugas (PRD 11.3)', () => {
     );
     console.log(`PERF_BOARD_200 ${JSON.stringify(report)}`);
 
-    expect(p50, 'p50 Board 200 tugas').toBeLessThan(2000);
-    expect(p95, 'p95 Board 200 tugas').toBeLessThan(2000);
+    expect(p50, 'p50 Board 200 tasks').toBeLessThan(2000);
+    expect(p95, 'p95 Board 200 tasks').toBeLessThan(2000);
   });
 });

@@ -1,19 +1,19 @@
 /**
- * Aturan undangan tim (murni, tanpa I/O).
+ * Team invitation rules (pure, no I/O).
  *
- * - Hanya ADMIN pada tim yang sama yang boleh mengundang (lihat assertCanInviteMember).
- * - Email selalu dinormalkan ke huruf kecil sebelum disimpan/dicocokkan.
- * - Token undangan disimpan sebagai hash SHA-256 (64 hex), bukan plaintext.
- * - Undangan berlaku INVITATION_TTL_DAYS hari sejak dibuat.
- * - Status: PENDING -> ACCEPTED (acceptedAt) atau REVOKED (revokedAt);
- *   PENDING yang lewat expiresAt dianggap EXPIRED.
+ * - Only an ADMIN of the same team may invite (see assertCanInviteMember).
+ * - Emails are always normalized to lowercase before being stored/matched.
+ * - Invitation tokens are stored as SHA-256 hashes (64 hex), not plaintext.
+ * - Invitations are valid for INVITATION_TTL_DAYS days from creation.
+ * - Status: PENDING -> ACCEPTED (acceptedAt) or REVOKED (revokedAt);
+ *   a PENDING invitation past expiresAt is treated as EXPIRED.
  *
- * Database menjaga:
- * - CHECK (email = lower(email)) pada User dan TeamInvitation.
+ * The database enforces:
+ * - CHECK (email = lower(email)) on User and TeamInvitation.
  * - Partial unique index (teamId, email) WHERE acceptedAt IS NULL AND revokedAt IS NULL
- *   sehingga hanya ada satu undangan aktif per email per tim. Undangan yang
- *   sudah EXPIRED tetap "aktif" menurut index sampai di-revoke (revokedAt diisi)
- *   oleh service sebelum membuat undangan pengganti.
+ *   so there is only one active invitation per email per team. Invitations that
+ *   are already EXPIRED remain "active" according to the index until revoked
+ *   (revokedAt set) by the service before creating a replacement invitation.
  */
 
 import type { TeamMembership } from './authz';
@@ -25,16 +25,16 @@ export const EMAIL_MAX_LENGTH = 320;
 export const INVITATION_TTL_DAYS = 7;
 export const INVITATION_TTL_MS = INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
-// Validasi sengaja konservatif: satu @, ada domain bertitik, tanpa spasi.
+// Validation is intentionally conservative: one @, a dotted domain, no spaces.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Token undangan = 32 byte acak dalam base64url (43 karakter); terima 32–128 karakter. */
+/** Invitation token = 32 random bytes in base64url (43 characters); accept 32–128 characters. */
 const INVITATION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 export class InvalidEmailError extends Error {
   readonly code = 'INVALID_EMAIL' as const;
 
   constructor() {
-    super('Format email tidak valid.');
+    super('Invalid email format.');
     this.name = 'InvalidEmailError';
   }
 }
@@ -48,7 +48,7 @@ export class InvalidInvitationError extends Error {
   }
 }
 
-/** Trim + lowercase, lalu validasi format. Melempar InvalidEmailError bila tidak valid. */
+/** Trim + lowercase, then validate format. Throws InvalidEmailError when invalid. */
 export function normalizeEmail(email: string): string {
   const normalized = email.trim().toLowerCase();
   if (
@@ -89,15 +89,15 @@ export function invitationStatus(invitation: InvitationTimestamps, now: Date): I
   return 'PENDING';
 }
 
-/** Hanya undangan PENDING yang belum kedaluwarsa yang boleh diterima. */
+/** Only PENDING invitations that have not expired may be accepted. */
 export function isInvitationAcceptable(invitation: InvitationTimestamps, now: Date): boolean {
   return invitationStatus(invitation, now) === 'PENDING';
 }
 
 /**
- * Predikat yang sama dengan partial unique index database:
- * undangan dianggap "aktif" selama belum diterima dan belum di-revoke
- * (terlepas dari kedaluwarsa; service wajib merevoke yang kedaluwarsa dulu).
+ * Same predicate as the database partial unique index:
+ * an invitation is considered "active" while it has not been accepted and not
+ * been revoked (regardless of expiry; the service must revoke expired ones first).
  */
 export function isInvitationActive(invitation: Pick<InvitationTimestamps, 'acceptedAt' | 'revokedAt'>): boolean {
   return invitation.acceptedAt === null && invitation.revokedAt === null;
@@ -122,12 +122,12 @@ export interface PrepareInvitationInput {
 }
 
 /**
- * Bentuk record undangan yang siap disimpan. Menolak tokenHash yang bukan
- * SHA-256 hex (mis. token plaintext yang tidak sengaja dikirim).
+ * Builds the invitation record ready to store. Rejects a tokenHash that is not
+ * SHA-256 hex (e.g. a plaintext token sent by mistake).
  */
 export function prepareInvitation(input: PrepareInvitationInput): InvitationDraft {
   if (!isTokenHashFormat(input.tokenHash)) {
-    throw new InvalidInvitationError('Token undangan harus berupa hash SHA-256 hex, bukan token plaintext.');
+    throw new InvalidInvitationError('Invitation token must be a SHA-256 hex hash, not a plaintext token.');
   }
   return {
     teamId: input.teamId,
@@ -139,15 +139,15 @@ export function prepareInvitation(input: PrepareInvitationInput): InvitationDraf
   };
 }
 
-/** Guard pengiriman undangan: hanya ADMIN tim yang sama. */
+/** Invitation sending guard: only an ADMIN of the same team. */
 export function assertInviter(membership: TeamMembership | null | undefined, teamId: string): TeamMembership {
   return assertCanInviteMember(membership, teamId);
 }
 
-/** Token undangan dikirim lewat fragmen URL agar tidak tercatat di log akses/proxy. */
+/** Invitation tokens are sent via the URL fragment so they are not recorded in access/proxy logs. */
 export function buildInvitationUrl(appUrl: string, token: string): string {
   const base = appUrl.replace(/\/+$/, '');
-  return `${base}/undangan#token=${encodeURIComponent(token)}`;
+  return `${base}/invitation#token=${encodeURIComponent(token)}`;
 }
 
 export function isValidInvitationTokenFormat(value: string): boolean {
@@ -163,17 +163,17 @@ export type InvitationCreateValidation =
   | { readonly ok: true; readonly value: InvitationCreateInput }
   | { readonly ok: false; readonly fields: Record<string, string> };
 
-/** Validasi input undangan: email dinormalkan, peran hanya ADMIN atau MEMBER. */
+/** Validate invitation input: email is normalized, role is only ADMIN or MEMBER. */
 export function validateInvitationCreate(body: Record<string, unknown>): InvitationCreateValidation {
   const fields: Record<string, string> = {};
   let email = '';
   if (typeof body.email !== 'string' || body.email.trim().length === 0) {
-    fields.email = 'Email wajib diisi.';
+    fields.email = 'Email is required.';
   } else {
     try {
       email = normalizeEmail(body.email);
     } catch (error) {
-      if (error instanceof InvalidEmailError) fields.email = 'Format email tidak valid.';
+      if (error instanceof InvalidEmailError) fields.email = 'Invalid email format.';
       else throw error;
     }
   }
@@ -182,7 +182,7 @@ export function validateInvitationCreate(body: Record<string, unknown>): Invitat
   if (body.role === 'ADMIN' || body.role === 'MEMBER') {
     role = body.role;
   } else {
-    fields.role = 'Peran harus Admin atau Anggota.';
+    fields.role = 'Role must be Admin or Member.';
   }
 
   if (Object.keys(fields).length > 0 || role === null) {
@@ -191,7 +191,7 @@ export function validateInvitationCreate(body: Record<string, unknown>): Invitat
   return { ok: true, value: { email, role } };
 }
 
-/** Ambil token dari body; format salah diperlakukan sama dengan token tidak ditemukan. */
+/** Read the token from the body; invalid format is treated the same as token not found. */
 export function readInvitationToken(body: Record<string, unknown>): string | null {
   if (typeof body.token !== 'string') return null;
   const token = body.token.trim();

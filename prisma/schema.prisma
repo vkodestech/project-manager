@@ -1,20 +1,20 @@
-// Skema database Project Manager — multi-tim sejak MVP.
+// Project Manager database schema — multi-team since MVP.
 // PostgreSQL + Prisma ORM 7.
 //
-// Konvensi:
-// - Semua timestamp memakai timestamptz(3) (UTC).
-// - Semua email disimpan huruf kecil. Aplikasi menormalkan di boundary
-//   (src/domain/invitations.ts) dan database menjaga lewat CHECK constraint
-//   yang ditambahkan di migration init.
-// - Setiap data proyek/tugas selalu berada di bawah satu Team. Task mewarisi
-//   teamId dari Project; ChecklistItem & Comment mewarisi dari Task. Tidak ada
-//   query data proyek/tugas yang boleh berjalan tanpa scope teamId + cek
-//   keanggotaan (lihat src/domain/authz.ts).
+// Conventions:
+// - All timestamps use timestamptz(3) (UTC).
+// - All emails are stored lowercase. The app normalizes at the boundary
+//   (src/domain/invitations.ts) and the database enforces it via CHECK constraints
+//   added in the init migration.
+// - Every project/task record always belongs to one Team. Task inherits
+//   teamId from Project; ChecklistItem & Comment inherit from Task. No
+//   project/task data query may run without teamId scope + membership check
+//   (see src/domain/authz.ts).
 //
-// Catatan: Prisma tidak mendukung partial unique index / CHECK constraint di
-// schema. Keduanya ditambahkan secara manual di akhir
-// prisma/migrations/20261231120000_init/migration.sql dan harus dipertahankan
-// bila membuat migration baru.
+// Note: Prisma does not support partial unique indexes / CHECK constraints in the
+// schema. Both are added manually at the end of
+// prisma/migrations/20261231120000_init/migration.sql and must be preserved
+// when creating a new migration.
 
 generator client {
   provider = "prisma-client"
@@ -42,6 +42,13 @@ enum TaskPriority {
   MEDIUM
   HIGH
   URGENT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
 }
 
 model User {
@@ -74,8 +81,8 @@ model Team {
   projects    Project[]
 }
 
-// Satu baris per (team, user). Primary key komposit sekaligus menjamin
-// unique(teamId, userId). Index userId untuk daftar tim milik seorang user.
+// One row per (team, user). The composite primary key also guarantees
+// unique(teamId, userId). The userId index serves a user's team list.
 model TeamMembership {
   teamId    String
   userId    String
@@ -89,13 +96,13 @@ model TeamMembership {
   @@index([userId])
 }
 
-// tokenHash = SHA-256 hex dari token acak (64 karakter). Token plaintext hanya
-// dikirim ke email/pengguna dan tidak pernah disimpan.
+// tokenHash = SHA-256 hex of a random token (64 characters). The plaintext token is
+// only sent to email/the user and is never stored.
 //
-// Undangan "aktif" = acceptedAt IS NULL AND revokedAt IS NULL. Satu email hanya
-// boleh punya satu undangan aktif per tim; dijaga oleh partial unique index
-// "TeamInvitation_active_team_email_key" di migration. Undangan kedaluwarsa
-// harus di-revoke (revokedAt diisi) sebelum mengundang ulang email yang sama.
+// An "active" invitation = acceptedAt IS NULL AND revokedAt IS NULL. One email may
+// only have one active invitation per team; enforced by the partial unique index
+// "TeamInvitation_active_team_email_key" in the migration. Expired invitations
+// must be revoked (revokedAt set) before re-inviting the same email.
 model TeamInvitation {
   id          String    @id @default(cuid())
   teamId      String
@@ -115,37 +122,58 @@ model TeamInvitation {
   @@index([email])
 }
 
-// Nama proyek unik per tim (termasuk proyek yang sudah diarsipkan) agar tidak
-// ada dua proyek bernama sama dalam satu tim. Proyek tidak dapat dipindah tim.
+// Project names are unique per team (including archived projects) so there
+// are never two projects with the same name in one team. Projects cannot move teams.
 model Project {
-  id          String    @id @default(cuid())
+  id          String        @id @default(cuid())
   teamId      String
-  name        String    @db.VarChar(160)
-  description String?   @db.Text
-  archivedAt  DateTime? @db.Timestamptz(3)
+  name        String        @db.VarChar(160)
+  description String?       @db.Text
+  status      ProjectStatus @default(ACTIVE)
+  archivedAt  DateTime?     @db.Timestamptz(3)
   createdById String
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
   team      Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
   createdBy User   @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   tasks     Task[]
+  files     ProjectFile[]
 
   @@unique([teamId, name])
   @@index([teamId])
   @@index([teamId, archivedAt])
+  @@index([teamId, status])
 }
 
-// teamId task diturunkan dari Project.teamId; assignee wajib anggota tim yang
-// sama — dijaga di service layer (bukan constraint DB) dan diuji di release gate.
+// Project files (images) — many files per project. Stored in the database as
+// BYTEA to stay portable across standalone/Docker deployments without extra
+// volumes. Only safe raster types (PNG/JPG/WebP) are accepted; magic-byte
+// validation lives in src/domain/project-file.ts.
+model ProjectFile {
+  id        String   @id @default(cuid())
+  projectId String
+  filename  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(32)
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+// Task teamId is derived from Project.teamId; the assignee must be a member of the
+// same team — enforced in the service layer (not a DB constraint) and tested in the release gate.
 //
-// Urutan Board: position adalah urutan 0-based di dalam (projectId, status).
-// Sengaja TIDAK ada unique(projectId, status, position): drag-and-drop
-// menggeser banyak kartu sekaligus dan unique constraint langsung akan
-// bentrok di tengah transaksi (butuh deferred constraint / dua fase). Service
-// reorder wajib berjalan dalam satu transaksi dan menulis ulang position
-// secara berurutan; index (projectId, status, position) membuat pembacaan
-// kolom Board dan pengecekan konsistensi tetap cepat.
+// Board order: position is the 0-based order within (projectId, status).
+// Deliberately NO unique(projectId, status, position): drag-and-drop
+// shifts many cards at once and a unique constraint would immediately
+// conflict mid-transaction (requires deferred constraints / two phases). The
+// reorder service must run in one transaction and rewrite positions
+// sequentially; the (projectId, status, position) index keeps reading the
+// Board columns and consistency checks fast.
 model Task {
   id          String       @id @default(cuid())
   projectId   String
@@ -156,7 +184,7 @@ model Task {
   assigneeId  String?
   dueDate     DateTime?    @db.Date
   position    Int
-  // Dinaikkan setiap perubahan tugas; dipakai untuk kontrol konkurensi Board (409).
+  // Incremented on every task change; used for Board concurrency control (409).
   version     Int          @default(0)
   createdById String
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
@@ -167,9 +195,24 @@ model Task {
   createdBy      User            @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   checklistItems ChecklistItem[]
   comments       Comment[]
+  files          TaskFile[]
 
   @@index([projectId, status, position])
   @@index([assigneeId])
+}
+
+model TaskFile {
+  id        String   @id @default(cuid())
+  taskId    String
+  filename  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(32)
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
 }
 
 model ChecklistItem {
@@ -197,7 +240,7 @@ model Comment {
   task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
   author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
-  // Index komposit (taskId, createdAt) juga melayani query berdasarkan taskId.
+  // The composite index (taskId, createdAt) also serves queries by taskId.
   @@index([taskId, createdAt])
   @@index([authorId])
 }
@@ -215,9 +258,9 @@ model Session {
   @@index([userId])
 }
 
-// Jejak percobaan autentikasi untuk rate limit (login gagal, daftar, reset).
-// `bucket` = SHA-256 hex dari scope + email/IP — email dan IP mentah tidak
-// disimpan di tabel ini. Baris lama dibersihkan oleh service secara berkala.
+// Authentication attempt trail for rate limiting (failed login, register, reset).
+// `bucket` = SHA-256 hex of scope + email/IP — raw email and IP are not
+// stored in this table. Old rows are cleaned up periodically by the service.
 model AuthAttempt {
   id        String   @id @default(cuid())
   bucket    String   @db.VarChar(64)

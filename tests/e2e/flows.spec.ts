@@ -25,24 +25,24 @@ async function projectIdByName(cookie: string, teamId: string, name: string): Pr
   expect(res.status).toBe(200);
   const body = res.json as { projects?: Array<{ id: string; name: string }> } | null;
   const found = body?.projects?.find((p) => p.name === name);
-  if (!found) throw new Error(`proyek ${name} tidak ditemukan lewat API`);
+  if (!found) throw new Error(`project ${name} not found via API`);
   return found.id;
 }
 
 async function detailPathFor(projectId: string, taskId: string): Promise<string> {
-  return `/proyek/${projectId}/tugas/${taskId}`;
+  return `/projects/${projectId}/tasks/${taskId}`;
 }
 
-test.describe('Alur pengguna utama (F3, F5–F8)', () => {
+test.describe('Main user flows (F3, F5–F8)', () => {
   const userIds: string[] = [];
   const teamIds: string[] = [];
   let admin: SessionUser;
   let team: TeamRef;
 
   test.beforeAll(async () => {
-    admin = await registerUser('Admin Alur');
+    admin = await registerUser('Flow Admin');
     userIds.push(admin.id);
-    team = await createTeam(admin.cookie, uniqueName('Tim Alur'));
+    team = await createTeam(admin.cookie, uniqueName('Flow Team'));
     teamIds.push(team.id);
   });
 
@@ -55,37 +55,37 @@ test.describe('Alur pengguna utama (F3, F5–F8)', () => {
     project: ProjectRef;
     task: TaskRef;
   }> {
-    const project = await createProject(admin.cookie, team.id, uniqueName(`${prefix} Proyek`));
+    const project = await createProject(admin.cookie, team.id, uniqueName(`${prefix} Project`));
     const task = await createTask(
       admin.cookie,
       team.id,
       project.id,
-      uniqueName(`${prefix} Tugas`),
-      { description: 'Deskripsi tugas E2E', priority: 'HIGH', ...extra },
+      uniqueName(`${prefix} Task`),
+      { description: 'E2E task description', priority: 'HIGH', ...extra },
     );
     return { project, task };
   }
 
-  test('proyek baru → Board → detail tugas → checklist bertahan setelah muat ulang', async ({ page }) => {
+  test('new project → Board → task details → checklist persists after reload', async ({ page }) => {
     await loginViaUi(page, admin.email);
 
-    const projectName = uniqueName('Proyek UI');
-    await page.goto('/proyek');
-    await page.getByRole('button', { name: 'Proyek baru' }).click();
+    const projectName = uniqueName('UI Project');
+    await page.goto('/projects');
+    await page.getByRole('button', { name: 'New project' }).click();
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
-    await dialog.locator('#proyek-nama').fill(projectName);
-    await dialog.getByRole('button', { name: 'Buat proyek' }).click();
+    await dialog.locator('#project-name').fill(projectName);
+    await dialog.getByRole('button', { name: 'Create project' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('link', { name: projectName })).toBeVisible();
 
     const projectId = await projectIdByName(admin.cookie, team.id, projectName);
-    const task = await createTask(admin.cookie, team.id, projectId, uniqueName('Tugas UI'), {
-      description: 'Deskripsi tugas E2E',
+    const task = await createTask(admin.cookie, team.id, projectId, uniqueName('UI Task'), {
+      description: 'E2E task description',
       priority: 'HIGH',
     });
 
-    await page.goto(`/board?proyek=${projectId}`);
+    await page.goto(`/board?project=${projectId}`);
     const cardLink = page.getByRole('link', { name: task.title });
     await expect(cardLink).toBeVisible();
     const card = page.locator(`#task-${task.id}`);
@@ -94,134 +94,134 @@ test.describe('Alur pengguna utama (F3, F5–F8)', () => {
     await cardLink.click();
     await page.waitForURL(`**${await detailPathFor(projectId, task.id)}`);
     await expect(page.locator('h1')).toHaveText(task.title);
-    await expect(page.getByText('Belum ada item checklist.')).toBeVisible();
-    await expect(page.locator('.checklist-kepala .lencana')).toHaveText('Checklist 0/0');
+    await expect(page.getByText('No checklist items yet.')).toBeVisible();
+    await expect(page.locator('.checklist-header .badge')).toHaveText('Checklist 0/0');
 
-    // Validasi klien: submit kosong.
-    await page.getByRole('button', { name: 'Tambah item' }).click();
-    const input = page.getByLabel('Teks item checklist baru');
-    await expect(page.getByText('Teks item checklist wajib diisi.')).toBeVisible();
+    // Client validation: empty submit.
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const input = page.getByLabel('New checklist item text');
+    await expect(page.getByText('Checklist item text is required.')).toBeVisible();
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect(input).toBeFocused();
 
-    await input.fill('  Siapkan slide demo  ');
-    await page.getByRole('button', { name: 'Tambah item' }).click();
-    const first = page.getByRole('checkbox', { name: 'Siapkan slide demo' });
+    await input.fill('  Prepare demo slide  ');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const first = page.getByRole('checkbox', { name: 'Prepare demo slide' });
     await expect(first).toBeVisible();
     await expect(first).not.toBeChecked();
     await expect(input).toHaveValue('');
-    await expect(page.locator('.checklist-kepala .lencana')).toHaveText('Checklist 0/1');
+    await expect(page.locator('.checklist-header .badge')).toHaveText('Checklist 0/1');
 
-    await input.fill('Latihan presentasi');
-    await page.getByRole('button', { name: 'Tambah item' }).click();
-    await expect(page.getByRole('checkbox', { name: 'Latihan presentasi' })).toBeVisible();
+    await input.fill('Practice presentation');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Practice presentation' })).toBeVisible();
 
     await first.check();
-    await expect(page.locator('.checklist-kepala .lencana')).toHaveText('Checklist 1/2');
-    await expect(page.getByRole('progressbar', { name: 'Kemajuan checklist' })).toHaveAttribute(
+    await expect(page.locator('.checklist-header .badge')).toHaveText('Checklist 1/2');
+    await expect(page.getByRole('progressbar', { name: 'Checklist progress' })).toHaveAttribute(
       'aria-valuenow',
       '1',
     );
 
-    // Urutkan: naikkan item kedua, lalu hapus item pertama.
-    await page.getByRole('button', { name: 'Naikkan item Latihan presentasi' }).click();
-    await expect(page.locator('.checklist-daftar .checklist-teks')).toHaveText([
-      'Latihan presentasi',
-      'Siapkan slide demo',
+    // Reorder: move the second item up, then delete the first item.
+    await page.getByRole('button', { name: 'Move Practice presentation up' }).click();
+    await expect(page.locator('.checklist-list .checklist-text')).toHaveText([
+      'Practice presentation',
+      'Prepare demo slide',
     ]);
-    await page.getByRole('button', { name: 'Hapus item Latihan presentasi' }).click();
-    await expect(page.locator('.checklist-daftar .checklist-teks')).toHaveText([
-      'Siapkan slide demo',
+    await page.getByRole('button', { name: 'Delete item Practice presentation' }).click();
+    await expect(page.locator('.checklist-list .checklist-text')).toHaveText([
+      'Prepare demo slide',
     ]);
 
     await page.reload();
     await expect(page.locator('h1')).toHaveText(task.title);
-    await expect(page.getByRole('checkbox', { name: 'Siapkan slide demo' })).toBeChecked();
-    await expect(page.locator('.checklist-kepala .lencana')).toHaveText('Checklist 1/1');
+    await expect(page.getByRole('checkbox', { name: 'Prepare demo slide' })).toBeChecked();
+    await expect(page.locator('.checklist-header .badge')).toHaveText('Checklist 1/1');
 
-    await expectAxeClean(page, 'detail tugas');
-    await page.getByRole('link', { name: 'Kembali ke proyek' }).click();
-    await page.waitForURL(`**/proyek/${projectId}`);
+    await expectAxeClean(page, 'task details');
+    await page.getByRole('link', { name: 'Back to project' }).click();
+    await page.waitForURL(`**/projects/${projectId}`);
     await expect(page.locator(`#task-${task.id}`)).toContainText('Checklist 1/1');
   });
 
-  test('komentar: validasi, teks literal (tanpa XSS), batal hapus, lalu hapus', async ({ page }) => {
-    const { project, task } = await freshTask('Komentar');
+  test('comments: validation, literal text (no XSS), cancel delete, then delete', async ({ page }) => {
+    const { project, task } = await freshTask('Comment');
     await loginViaUi(page, admin.email);
     await page.goto(await detailPathFor(project.id, task.id));
 
-    await expect(page.getByText('Belum ada komentar.')).toBeVisible();
-    const textarea = page.getByLabel('Tulis komentar');
-    await page.getByRole('button', { name: 'Kirim komentar' }).click();
-    await expect(page.getByText('Teks komentar wajib diisi.')).toBeVisible();
+    await expect(page.getByText('No comments yet.')).toBeVisible();
+    const textarea = page.getByLabel('Write a comment');
+    await page.getByRole('button', { name: 'Send comment' }).click();
+    await expect(page.getByText('Comment text is required.')).toBeVisible();
     await expect(textarea).toHaveAttribute('aria-invalid', 'true');
 
-    await textarea.fill('  Siap dipresentasikan  ');
-    await page.getByRole('button', { name: 'Kirim komentar' }).click();
-    await expect(page.locator('.komentar-item')).toHaveCount(1);
-    await expect(page.locator('.komentar-item .komentar-teks')).toHaveText(
-      'Siap dipresentasikan',
+    await textarea.fill('  Ready to present  ');
+    await page.getByRole('button', { name: 'Send comment' }).click();
+    await expect(page.locator('.comment-item')).toHaveCount(1);
+    await expect(page.locator('.comment-item .comment-text')).toHaveText(
+      'Ready to present',
     );
-    await expect(page.locator('.komentar-ringkas')).toHaveText('1 komentar');
+    await expect(page.locator('.comment-summary')).toHaveText('1 comment');
     await expect(textarea).toHaveValue('');
 
-    const literal = '<script>window.__xss = 1</script> Halo <b>tebal</b>';
+    const literal = '<script>window.__xss = 1</script> Hello <b>bold</b>';
     await textarea.fill(literal);
-    await page.getByRole('button', { name: 'Kirim komentar' }).click();
-    await expect(page.locator('.komentar-item')).toHaveCount(2);
-    await expect(page.locator('.komentar-item .komentar-teks').nth(1)).toHaveText(literal);
+    await page.getByRole('button', { name: 'Send comment' }).click();
+    await expect(page.locator('.comment-item')).toHaveCount(2);
+    await expect(page.locator('.comment-item .comment-text').nth(1)).toHaveText(literal);
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-    await expect(page.locator('.komentar-item b')).toHaveCount(0);
+    await expect(page.locator('.comment-item b')).toHaveCount(0);
 
-    // Batal hapus tidak mengubah daftar.
-    const deleteButton = page.getByRole('button', { name: /^Hapus komentar dari Admin Alur/ });
+    // Cancelling delete does not change the list.
+    const deleteButton = page.getByRole('button', { name: /^Delete comment from Flow Admin/ });
     await expect(deleteButton).toHaveCount(2);
     await deleteButton.first().click();
     const dialog = page.locator('dialog[open]');
-    await expect(dialog.getByRole('heading', { name: 'Hapus komentar?' })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Batal' }).click();
-    await expect(page.locator('.komentar-item')).toHaveCount(2);
+    await expect(dialog.getByRole('heading', { name: 'Delete comment?' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('.comment-item')).toHaveCount(2);
 
-    // Konfirmasi hapus.
+    // Confirm delete.
     await deleteButton.first().click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Hapus komentar', exact: true }).click();
-    await expect(page.locator('.komentar-item')).toHaveCount(1);
-    await expect(page.locator('.komentar-item .komentar-teks')).toHaveText(literal);
-    await expect(page.locator('.komentar-ringkas')).toHaveText('1 komentar');
+    await page.locator('dialog[open]').getByRole('button', { name: 'Delete comment', exact: true }).click();
+    await expect(page.locator('.comment-item')).toHaveCount(1);
+    await expect(page.locator('.comment-item .comment-text')).toHaveText(literal);
+    await expect(page.locator('.comment-summary')).toHaveText('1 comment');
 
     await page.reload();
-    await expect(page.locator('.komentar-item')).toHaveCount(1);
-    await expect(page.locator('.komentar-item .komentar-teks')).toHaveText(literal);
-    await expectAxeClean(page, 'detail tugas dengan komentar');
+    await expect(page.locator('.comment-item')).toHaveCount(1);
+    await expect(page.locator('.comment-item .comment-text')).toHaveText(literal);
+    await expectAxeClean(page, 'task details with comments');
   });
 
-  test('mobile 390px: tanpa overflow, target sentuh ≥44px, axe bersih; proyek arsip baca-saja', async ({
+  test('mobile 390px: no overflow, touch targets ≥44px, axe clean; archived project read-only', async ({
     page,
   }) => {
     const { project, task } = await freshTask('Mobile');
     const itemId = await api('POST', `/api/tasks/${task.id}/checklist`, {
       cookie: withTeam(admin.cookie, team.id),
-      body: { content: 'Item checklist mobile' },
+      body: { content: 'Mobile checklist item' },
     });
     expect(itemId.status).toBe(201);
     await api('POST', `/api/tasks/${task.id}/comments`, {
       cookie: withTeam(admin.cookie, team.id),
-      body: { body: 'Komentar mobile' },
+      body: { body: 'Mobile comment' },
     });
 
     await loginViaUi(page, admin.email);
 
-    // Detail tugas pada 390px.
+    // Task details at 390px.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(await detailPathFor(project.id, task.id));
     await expect(page.locator('h1')).toHaveText(task.title);
     await expectNoHorizontalOverflow(page);
-    await expectAxeClean(page, 'detail tugas mobile');
+    await expectAxeClean(page, 'task details mobile');
 
     const smallTargets = await page.evaluate(() => {
       const out: string[] = [];
       const selector =
-        'main button, main a.tombol, main .checklist-centang, main input.form-input, main textarea, main a.tugas-judul-tautan';
+        'main button, main a.button, main .checklist-check, main input.form-input, main textarea, main a.task-title-link';
       for (const el of document.querySelectorAll(selector)) {
         if (!(el instanceof HTMLElement)) continue;
         const rect = el.getBoundingClientRect();
@@ -236,73 +236,73 @@ test.describe('Alur pengguna utama (F3, F5–F8)', () => {
       }
       return out.slice(0, 8);
     });
-    expect(smallTargets, 'target sentuh <44px di detail mobile').toEqual([]);
+    expect(smallTargets, 'touch targets <44px on mobile details').toEqual([]);
 
-    // Board pada 390px: kolom boleh digulir horizontal di dalam .papan, halaman tidak overflow.
-    await page.goto(`/board?proyek=${project.id}`);
+    // Board at 390px: columns may scroll horizontally inside .board, page does not overflow.
+    await page.goto(`/board?project=${project.id}`);
     await expect(page.getByRole('link', { name: task.title })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expectAxeClean(page, 'board mobile');
     await page.screenshot({ path: 'test-results/board-390.png', fullPage: true });
 
-    // Proyek arsip: ADMIN baca-saja di UI.
-    const archive = await api('POST', `/api/projects/${project.id}/arsip`, {
+    // Archived project: ADMIN is read-only in the UI.
+    const archive = await api('POST', `/api/projects/${project.id}/archive`, {
       cookie: withTeam(admin.cookie, team.id),
       body: {},
     });
     expect(archive.status).toBe(200);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(await detailPathFor(project.id, task.id));
-    await expect(page.getByText('Diarsipkan · hanya baca')).toBeVisible();
-    await expect(page.getByText('Proyek diarsipkan. Checklist hanya dapat dibaca.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tambah item' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Kirim komentar' })).toHaveCount(0);
+    await expect(page.getByText('Archived · read only')).toBeVisible();
+    await expect(page.getByText('Project archived. Checklist is read-only.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send comment' })).toHaveCount(0);
     await expect(page.getByRole('checkbox').first()).toBeDisabled();
-    await expect(page.getByRole('button', { name: /^Hapus komentar dari/ })).toHaveCount(0);
-    await expectAxeClean(page, 'detail tugas arsip');
+    await expect(page.getByRole('button', { name: /^Delete comment from/ })).toHaveCount(0);
+    await expectAxeClean(page, 'archived task details');
 
-    const restore = await api('POST', `/api/projects/${project.id}/pulihkan`, {
+    const restore = await api('POST', `/api/projects/${project.id}/restore`, {
       cookie: withTeam(admin.cookie, team.id),
       body: {},
     });
     expect(restore.status).toBe(200);
   });
 
-  test('member dapat berkomentar dan hanya melihat tombol hapus untuk komentarnya sendiri', async ({
+  test('member can comment and only sees the delete button for their own comment', async ({
     page,
     browser,
   }) => {
-    const member = await registerUser('Member Alur');
+    const member = await registerUser('Flow Member');
     userIds.push(member.id);
     await addMembership(team.id, member.id, 'MEMBER');
 
-    const { project, task } = await freshTask('Peran');
+    const { project, task } = await freshTask('Role');
     const adminComment = await api('POST', `/api/tasks/${task.id}/comments`, {
       cookie: withTeam(admin.cookie, team.id),
-      body: { body: 'Komentar admin' },
+      body: { body: 'Admin comment' },
     });
     const adminCommentId = (adminComment.json as { comment?: { id: string } } | null)?.comment?.id;
     expect(adminCommentId).toBeTruthy();
 
     await loginViaUi(page, admin.email);
     await page.goto(await detailPathFor(project.id, task.id));
-    await expect(page.getByRole('button', { name: /^Hapus komentar dari Admin Alur/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Delete comment from Flow Admin/ })).toHaveCount(1);
 
     const memberContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const memberPage = await memberContext.newPage();
     try {
       await loginViaUi(memberPage, member.email);
       await memberPage.goto(await detailPathFor(project.id, task.id));
-      await expect(memberPage.getByText('Komentar admin')).toBeVisible();
-      await expect(memberPage.getByRole('button', { name: /^Hapus komentar dari/ })).toHaveCount(0);
+      await expect(memberPage.getByText('Admin comment')).toBeVisible();
+      await expect(memberPage.getByRole('button', { name: /^Delete comment from/ })).toHaveCount(0);
 
-      await memberPage.getByLabel('Tulis komentar').fill('Komentar member');
-      await memberPage.getByRole('button', { name: 'Kirim komentar' }).click();
-      await expect(memberPage.getByText('Komentar member')).toBeVisible();
-      const ownDelete = memberPage.getByRole('button', { name: /^Hapus komentar dari Member Alur/ });
+      await memberPage.getByLabel('Write a comment').fill('Member comment');
+      await memberPage.getByRole('button', { name: 'Send comment' }).click();
+      await expect(memberPage.getByText('Member comment')).toBeVisible();
+      const ownDelete = memberPage.getByRole('button', { name: /^Delete comment from Flow Member/ });
       await expect(ownDelete).toHaveCount(1);
 
-      // Member tidak dapat menghapus komentar admin lewat API langsung.
+      // A member cannot delete an admin comment via the API directly.
       const forbidden = await api('DELETE', `/api/tasks/${task.id}/comments/${adminCommentId}`, {
         cookie: withTeam(member.cookie, team.id),
       });
@@ -312,13 +312,13 @@ test.describe('Alur pengguna utama (F3, F5–F8)', () => {
       await memberContext.close();
     }
 
-    // Admin boleh menghapus komentar member.
+    // Admin may delete a member comment.
     const list = await api('GET', `/api/tasks/${task.id}/comments`, {
       cookie: withTeam(admin.cookie, team.id),
     });
     const comments = (list.json as { comments?: Array<{ id: string; author: { name: string } }> } | null)
       ?.comments;
-    const memberComment = comments?.find((c) => c.author.name === 'Member Alur');
+    const memberComment = comments?.find((c) => c.author.name === 'Flow Member');
     expect(memberComment?.id).toBeTruthy();
     if (memberComment) {
       const deleted = await api('DELETE', `/api/tasks/${task.id}/comments/${memberComment.id}`, {

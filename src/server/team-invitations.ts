@@ -55,7 +55,7 @@ function mapInvitation(row: InvitationRow, now: Date): InvitationSummary {
   };
 }
 
-/** Undangan aktif (PENDING/EXPIRED) pada tim; yang sudah diterima/dibatalkan tidak ditampilkan. */
+/** Active invitations (PENDING/EXPIRED) for a team; accepted/revoked ones are hidden. */
 export async function listTeamInvitations(
   teamId: string,
   now: Date = new Date(),
@@ -70,17 +70,17 @@ export async function listTeamInvitations(
 }
 
 const MESSAGES = {
-  ALREADY_MEMBER: 'Email ini sudah menjadi anggota tim.',
+  ALREADY_MEMBER: 'This email is already a team member.',
   INVITATION_EXISTS:
-    'Undangan aktif untuk email ini sudah ada. Gunakan Kirim ulang atau Batalkan.',
-  TEAM_NOT_FOUND: 'Tim tidak ditemukan.',
-  INVITATION_NOT_FOUND: 'Undangan tidak ditemukan atau tautan tidak valid.',
-  INVITATION_ACCEPTED: 'Undangan ini sudah diterima dan tidak dapat diubah lagi.',
-  INVITATION_REVOKED: 'Undangan ini sudah dibatalkan.',
-  INVITATION_EXPIRED: 'Undangan sudah kedaluwarsa. Minta admin tim mengirim ulang undangan.',
-  INVITATION_USED: 'Undangan ini sudah digunakan.',
+    'An active invitation for this email already exists. Use Resend or Revoke.',
+  TEAM_NOT_FOUND: 'Team not found.',
+  INVITATION_NOT_FOUND: 'Invitation not found or the link is invalid.',
+  INVITATION_ACCEPTED: 'This invitation has already been accepted and can no longer be changed.',
+  INVITATION_REVOKED: 'This invitation has been revoked.',
+  INVITATION_EXPIRED: 'This invitation has expired. Ask the team admin to resend the invitation.',
+  INVITATION_USED: 'This invitation has already been used.',
   EMAIL_MISMATCH:
-    'Undangan ini ditujukan untuk alamat email lain. Masuk dengan akun yang diundang.',
+    'This invitation is for a different email address. Sign in with the invited account.',
 } as const;
 
 function invitationUrl(token: string): string {
@@ -114,7 +114,7 @@ async function sendInvitationLink(
     });
     return true;
   } catch (error) {
-    // Jangan catat email, token, atau URL undangan.
+    // Do not log email, token, or invitation URL.
     logEvent('error', 'team.invitation.email_failed', {
       requestId: params.requestId,
       invitationId: params.invitationId,
@@ -137,9 +137,9 @@ export type InviteTeamMemberResult =
     };
 
 /**
- * Buat undangan baru + kirim email berisi token plaintext.
- * Undangan PENDING yang sudah kedaluwarsa di-revoke lebih dulu agar partial
- * unique index (satu undangan aktif per tim+email) tetap terpenuhi.
+ * Create a new invitation + send an email containing the plaintext token.
+ * Expired PENDING invitations are revoked first so the partial unique index
+ * (one active invitation per team+email) stays satisfied.
  */
 export async function inviteTeamMember(params: {
   readonly teamId: string;
@@ -254,7 +254,7 @@ export type RevokeInvitationResult =
       readonly message: string;
     };
 
-/** Batalkan undangan aktif (PENDING/EXPIRED) pada tim; idempoten untuk yang sudah dibatalkan. */
+/** Revoke an active invitation (PENDING/EXPIRED) for a team; idempotent for already revoked ones. */
 export async function revokeTeamInvitation(
   teamId: string,
   invitationId: string,
@@ -290,8 +290,9 @@ export type ResendInvitationResult = InviteTeamMemberResult | {
 };
 
 /**
- * Kirim ulang undangan: undangan lama di-revoke lalu undangan baru dengan
- * token dan masa berlaku baru dibuat. Token lama otomatis tidak berlaku.
+ * Resend an invitation: the old invitation is revoked, then a new invitation
+ * with a new token and expiry is created. The old token automatically becomes
+ * invalid.
  */
 export async function resendTeamInvitation(params: {
   readonly teamId: string;
@@ -407,7 +408,7 @@ function isInvitationUniqueConflict(error: unknown): boolean {
   );
 }
 
-/** Pratinjau undangan untuk pengguna yang sudah masuk (token di body, bukan URL). */
+/** Invitation preview for a signed-in user (token in the body, not the URL). */
 export async function getInvitationPreview(
   user: AuthUser,
   token: string,
@@ -463,7 +464,7 @@ export type AcceptInvitationResult =
       readonly message: string;
     };
 
-/** Terima undangan: email harus sama, single-use, dan menambahkan keanggotaan. */
+/** Accept an invitation: email must match, single-use, and adds membership. */
 export async function acceptTeamInvitation(
   user: AuthUser,
   token: string,
@@ -528,7 +529,7 @@ export async function acceptTeamInvitation(
       data: { acceptedAt: now },
     });
     if (updated.count !== 1) {
-      throw new Error('Undangan berubah bersamaan; transaksi dibatalkan.');
+      throw new Error('Invitation changed concurrently; transaction aborted.');
     }
 
     return {

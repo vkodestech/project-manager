@@ -9,11 +9,11 @@ interface RouteContext {
   readonly params: Promise<{ id: string; commentId: string }>;
 }
 
-const ARCHIVED_MESSAGE = 'Proyek diarsipkan dan hanya dapat dibaca.';
+const ARCHIVED_MESSAGE = 'The project is archived and read-only.';
 
 /**
- * DELETE /api/tasks/[id]/comments/[commentId] — hapus komentar.
- * ADMIN boleh menghapus komentar siapa pun; MEMBER hanya komentarnya sendiri.
+ * DELETE /api/tasks/[id]/comments/[commentId] — delete a comment.
+ * ADMIN can delete anyone's comment; MEMBER only their own.
  */
 export async function DELETE(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
@@ -23,7 +23,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
 
     const { id, commentId } = await context.params;
     const access = await getTaskAccess(id, auth.user.id, auth.teamId);
-    if (!access) return jsonError(404, 'NOT_FOUND', 'Tugas tidak ditemukan.');
+    if (!access) return jsonError(404, 'NOT_FOUND', 'Task not found.');
     if (access.task.project.archivedAt !== null) {
       return jsonError(409, 'PROJECT_ARCHIVED', ARCHIVED_MESSAGE);
     }
@@ -34,9 +34,9 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
     });
     if (!result.ok) {
       if (result.code === 'FORBIDDEN') {
-        return jsonError(403, 'FORBIDDEN', 'Anda hanya dapat menghapus komentar sendiri.');
+        return jsonError(403, 'FORBIDDEN', 'You can only delete your own comments.');
       }
-      return jsonError(404, 'NOT_FOUND', 'Komentar tidak ditemukan.');
+      return jsonError(404, 'NOT_FOUND', 'Comment not found.');
     }
     return jsonOk({ ok: true });
   });

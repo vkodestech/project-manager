@@ -41,7 +41,7 @@
   ],
   "exclude": [
     "node_modules",
-    "desain_sistem",
+    "design_system",
     ".next",
     "out",
     "build"

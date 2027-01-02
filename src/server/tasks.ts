@@ -16,6 +16,7 @@ import {
   type TaskUpdateInput,
 } from '@/domain/tasks';
 import { getMembership } from './workspace';
+import { appendTaskFiles, type TaskFileInput } from './task-files';
 
 export interface BoardTask {
   readonly id: string;
@@ -24,10 +25,11 @@ export interface BoardTask {
   readonly status: TaskStatus;
   readonly priority: TaskPriority;
   readonly assignee: { readonly id: string; readonly name: string } | null;
-  /** Tanggal tanpa waktu YYYY-MM-DD, atau null. */
+  /** Date without time, YYYY-MM-DD, or null. */
   readonly dueDate: string | null;
   readonly position: number;
   readonly version: number;
+  readonly fileCount: number;
   readonly checklist: { readonly total: number; readonly done: number };
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -53,6 +55,7 @@ const TASK_SELECT = {
   updatedAt: true,
   assignee: { select: { id: true, name: true } },
   checklistItems: { select: { isDone: true } },
+  _count: { select: { files: true } },
 } as const;
 
 type TaskRow = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
@@ -68,6 +71,7 @@ function mapTask(row: TaskRow): BoardTask {
     dueDate: row.dueDate ? utcDateToDateOnly(row.dueDate) : null,
     position: row.position,
     version: row.version,
+    fileCount: row._count.files,
     checklist: {
       total: row.checklistItems.length,
       done: row.checklistItems.filter((item) => item.isDone).length,
@@ -78,16 +82,16 @@ function mapTask(row: TaskRow): BoardTask {
 }
 
 /**
- * Kunci advisory transaksi per proyek agar semua mutasi urutan Board
- * (buat, pindah, hapus) berjalan berurutan. Dipanggil di dalam transaksi
- * sehingga kunci otomatis dilepas saat commit/rollback.
+ * Per-project transaction advisory lock so all Board order mutations
+ * (create, move, delete) run sequentially. Called inside a transaction
+ * so the lock is released automatically on commit/rollback.
  */
 async function lockBoard(tx: Prisma.TransactionClient, projectId: string): Promise<void> {
   const key = `board:${projectId}`;
   await tx.$queryRaw`SELECT 1::int AS ok FROM (SELECT pg_advisory_xact_lock(hashtext(${key}))) AS _lock`;
 }
 
-/** Semua tugas satu proyek, terurut sesuai kolom Board (position lalu id). */
+/** All tasks in one project, ordered by Board column (position then id). */
 export async function listBoardTasks(projectId: string, teamId: string): Promise<BoardTask[]> {
   const rows = await prisma.task.findMany({
     where: { projectId, project: { teamId } },
@@ -97,7 +101,7 @@ export async function listBoardTasks(projectId: string, teamId: string): Promise
   return rows.map(mapTask);
 }
 
-/** Anggota tim (ADMIN lebih dulu, lalu nama) untuk pilihan penanggung jawab & halaman Anggota. */
+/** Team members (ADMIN first, then name) for the assignee picker & Members page. */
 export async function listTeamMembers(teamId: string): Promise<TeamMemberSummary[]> {
   const rows = await prisma.teamMembership.findMany({
     where: { teamId },
@@ -116,7 +120,7 @@ export async function listTeamMembers(teamId: string): Promise<TeamMemberSummary
     }))
     .sort((a, b) => {
       if (a.role !== b.role) return a.role === 'ADMIN' ? -1 : 1;
-      return a.name.localeCompare(b.name, 'id');
+      return a.name.localeCompare(b.name, 'en');
     });
 }
 
@@ -128,7 +132,7 @@ async function fetchTaskClient(taskId: string, projectId: string): Promise<Board
   return row ? mapTask(row) : null;
 }
 
-/** Satu tugas dalam proyek (untuk halaman detail); null bila tidak ada. */
+/** One task in a project (for the detail page); null when not found. */
 export async function getTaskById(taskId: string, projectId: string): Promise<BoardTask | null> {
   return fetchTaskClient(taskId, projectId);
 }
@@ -148,9 +152,9 @@ export interface TaskAccess {
 }
 
 /**
- * Muat tugas + keanggotaan pengguna pada tim pemilik proyeknya. Null (→ 404)
- * bila tugas tidak ada, pengguna bukan anggota tim, atau proyek diarsipkan dan
- * pengguna bukan ADMIN.
+ * Load a task + the user's membership in the team owning its project. Null
+ * (→ 404) when the task does not exist, the user is not a team member, or the
+ * project is archived and the user is not an ADMIN.
  */
 export async function getTaskAccess(
   taskId: string,
@@ -190,6 +194,7 @@ export async function createTask(
   project: { readonly id: string; readonly teamId: string },
   userId: string,
   input: TaskCreateInput,
+  files: TaskFileInput[] = [],
 ): Promise<CreateTaskResult> {
   if (input.assigneeId !== null && !(await isTeamMember(project.teamId, input.assigneeId))) {
     return { ok: false, code: 'ASSIGNEE_NOT_MEMBER' };
@@ -214,6 +219,7 @@ export async function createTask(
           dueDate: input.dueDate ? dateOnlyToUtcDate(input.dueDate) : null,
           position,
           createdById: userId,
+          files: files.length ? { create: files } : undefined,
         },
         select: TASK_SELECT,
       });
@@ -226,12 +232,13 @@ export async function createTask(
 
 export type UpdateTaskResult =
   | { readonly ok: true; readonly task: BoardTask }
-  | { readonly ok: false; readonly code: 'ASSIGNEE_NOT_MEMBER' | 'NOT_FOUND' };
+  | { readonly ok: false; readonly code: 'ASSIGNEE_NOT_MEMBER' | 'NOT_FOUND' | 'FILE_LIMIT' };
 
 export async function updateTask(
   taskId: string,
   project: { readonly id: string; readonly teamId: string },
   input: TaskUpdateInput,
+  files: TaskFileInput[] = [],
 ): Promise<UpdateTaskResult> {
   if (
     input.assigneeId !== undefined &&
@@ -250,14 +257,19 @@ export async function updateTask(
     data.dueDate = input.dueDate ? dateOnlyToUtcDate(input.dueDate) : null;
   }
 
-  const result = await prisma.task.updateMany({
-    where: { id: taskId, projectId: project.id, project: { teamId: project.teamId } },
-    data,
+  return prisma.$transaction(async (tx) => {
+    if (files.length) {
+      const saved = await appendTaskFiles(tx, taskId, project.teamId, files);
+      if (!saved.ok) return saved;
+    }
+    const result = await tx.task.updateMany({
+      where: { id: taskId, projectId: project.id, project: { teamId: project.teamId } },
+      data,
+    });
+    if (result.count === 0) return { ok: false, code: 'NOT_FOUND' } as const;
+    const row = await tx.task.findUniqueOrThrow({ where: { id: taskId }, select: TASK_SELECT });
+    return { ok: true, task: mapTask(row) } as const;
   });
-  if (result.count === 0) return { ok: false, code: 'NOT_FOUND' };
-  const task = await fetchTaskClient(taskId, project.id);
-  if (!task) return { ok: false, code: 'NOT_FOUND' };
-  return { ok: true, task };
 }
 
 export type MoveTaskResult =
@@ -275,9 +287,10 @@ export type MoveTaskResult =
     };
 
 /**
- * Pindahkan tugas secara transaksional. Urutan semua kolom dirapatkan ulang
- * (0..n-1) dan setiap kartu yang berubah posisi/status dinaikkan versinya,
- * sehingga papan basi dari pengguna lain ditolak dengan VERSION_CONFLICT (409).
+ * Move a task transactionally. The order of all columns is compacted again
+ * (0..n-1) and every card whose position/status changed has its version
+ * incremented, so a stale board from another user is rejected with
+ * VERSION_CONFLICT (409).
  */
 export async function moveTask(
   taskId: string,
@@ -336,8 +349,9 @@ export type DeleteTaskResult =
   | { readonly ok: false; readonly code: 'NOT_FOUND' };
 
 /**
- * Hapus tugas (checklist & komentar ikut terhapus lewat ON DELETE CASCADE),
- * lalu rapatkan posisi kolom asal. Versi kartu yang bergeser dinaikkan.
+ * Delete a task (checklist, comments, and attachments are deleted via ON DELETE
+ * CASCADE), then compact the source column positions. Shifted card versions
+ * are incremented.
  */
 export async function deleteTask(
   taskId: string,

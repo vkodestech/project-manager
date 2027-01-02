@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Uji restore bulanan ke database terisolasi (drill).
+# Monthly restore drill to an isolated database (drill).
 #
-# Pemakaian:
+# Usage:
 #   npm run restore:drill:db
 #   BACKUP_DIR=/mnt/backup/project-man bash scripts/restore-drill.sh
 #   bash scripts/restore-drill.sh backups/project_manager_<stamp>.dump
 #
-# Script ini TIDAK menyentuh database aplikasi: ia membuat database baru
-# bernama <db>_drill_<UTC> di server PostgreSQL yang sama (atau DRILL_SERVER_URL),
-# memulihkan arsip ke sana, memverifikasi tabel inti, lalu berhenti. Database
-# drill TIDAK dihapus otomatis; operator memverifikasi lalu menghapusnya manual
-# (perintah cleanup dicetak di akhir). Jangan jalankan ke produksi tanpa
-# persetujuan operator.
+# This script does NOT touch the application database: it creates a new
+# database named <db>_drill_<UTC> on the same PostgreSQL server (or DRILL_SERVER_URL),
+# restores the archive there, verifies the core tables, then stops. The drill
+# database is NOT deleted automatically; the operator verifies it and then deletes
+# it manually (cleanup command is printed at the end). Do not run against
+# production without operator approval.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,13 +20,13 @@ if [[ -z "${DATABASE_URL:-}" && -f "$ROOT/.env" ]]; then
   DATABASE_URL="$(grep -E '^DATABASE_URL=' "$ROOT/.env" | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
 fi
 if [[ -z "${DATABASE_URL:-}" ]]; then
-  echo "DATABASE_URL wajib diisi (environment atau .env)" >&2
+  echo "DATABASE_URL is required (environment or .env)" >&2
   exit 1
 fi
 
 for cmd in pg_restore psql sha256sum; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "Perintah '$cmd' tidak ditemukan di PATH" >&2
+    echo "Command '$cmd' not found in PATH" >&2
     exit 1
   fi
 done
@@ -40,27 +40,27 @@ else
     | sort -k1,1nr -k2,2r | head -n 1 | cut -d' ' -f2-)"
 fi
 if [[ -z "${DUMP:-}" || ! -f "$DUMP" ]]; then
-  echo "Arsip backup tidak ditemukan (BACKUP_DIR=$BACKUP_DIR)" >&2
+  echo "Backup archive not found (BACKUP_DIR=$BACKUP_DIR)" >&2
   exit 1
 fi
 
 DUMP_DIR="$(cd "$(dirname "$DUMP")" && pwd)"
 DUMP_BASE="$(basename "$DUMP")"
 
-# 1) Verifikasi checksum bila tersedia.
+# 1) Verify checksum if available.
 if [[ -f "$DUMP_DIR/${DUMP_BASE}.sha256" ]]; then
   (cd "$DUMP_DIR" && sha256sum -c "${DUMP_BASE}.sha256")
 elif [[ "${ALLOW_NO_CHECKSUM:-0}" == "1" ]]; then
-  echo "PERINGATAN: checksum tidak ada; dilewati karena ALLOW_NO_CHECKSUM=1" >&2
+  echo "WARNING: checksum is missing; skipped because ALLOW_NO_CHECKSUM=1" >&2
 else
-  echo "Checksum ${DUMP_DIR}/${DUMP_BASE}.sha256 tidak ditemukan" >&2
+  echo "Checksum ${DUMP_DIR}/${DUMP_BASE}.sha256 not found" >&2
   exit 1
 fi
 
-# 2) Pastikan arsip dapat dibaca pg_restore.
+# 2) Ensure the archive can be read by pg_restore.
 pg_restore --list "$DUMP" >/dev/null
 
-# 3) Turunkan URL admin (database maintenance) dari DATABASE_URL tanpa mencetak rahasia.
+# 3) Derive the admin URL (maintenance database) from DATABASE_URL without printing secrets.
 readarray -t URL_PARTS < <(DATABASE_URL="$DATABASE_URL" node -e '
   const u = new URL(process.env.DATABASE_URL);
   u.searchParams.delete("schema");
@@ -76,37 +76,37 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BASE_SAFE="$(printf '%s' "${PROD_DB:-project_manager}" | tr '[:upper:]-' '[:lower:]_' | tr -cd 'a-z0-9_')"
 DRILL_DB="${DRILL_DB:-${BASE_SAFE}_drill_${STAMP}}"
 if [[ ! "$DRILL_DB" =~ ^[a-zA-Z0-9_]+_drill_[0-9]{8}T[0-9]{6}Z$ ]]; then
-  echo "Nama database drill tidak aman: $DRILL_DB (harus berakhiran _drill_<UTC>)" >&2
+  echo "Unsafe drill database name: $DRILL_DB (must end with _drill_<UTC>)" >&2
   exit 1
 fi
 if [[ "$DRILL_DB" == "$PROD_DB" ]]; then
-  echo "Database drill tidak boleh sama dengan database aplikasi" >&2
+  echo "The drill database must not be the same as the application database" >&2
   exit 1
 fi
 DRILL_URL="${URL_PARTS[2]/__DRILL__/$DRILL_DB}"
 
 echo "Drill restore: $DUMP_BASE -> database $DRILL_DB"
 
-# 4) Buat database drill baru (gagal bila sudah ada; tidak pernah menghapus apa pun).
+# 4) Create a new drill database (fails if it already exists; never deletes anything).
 psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q \
   -c "CREATE DATABASE \"$DRILL_DB\"" 
 
-# 5) Restore penuh dengan pengukuran waktu.
+# 5) Full restore with timing.
 START_MS="$(date +%s%3N)"
 if ! pg_restore --no-owner --no-privileges --exit-on-error --dbname "$DRILL_URL" "$DUMP"; then
-  echo "RESTORE GAGAL ke database $DRILL_DB (dibiarkan untuk investigasi)." >&2
+  echo "RESTORE FAILED into database $DRILL_DB (left in place for investigation)." >&2
   echo "Cleanup: psql \"<ADMIN_URL>\" -c 'DROP DATABASE \"$DRILL_DB\"'" >&2
   exit 1
 fi
 END_MS="$(date +%s%3N)"
 RESTORE_MS=$(( END_MS - START_MS ))
 
-# 6) Verifikasi tabel inti & migrasi.
-TABLES=(User Team TeamMembership TeamInvitation Project Task ChecklistItem Comment Session PasswordResetToken AuthAttempt _prisma_migrations)
+# 6) Verify core tables & migrations.
+TABLES=(User Team TeamMembership TeamInvitation Project ProjectFile Task TaskFile ChecklistItem Comment Session PasswordResetToken AuthAttempt _prisma_migrations)
 for table in "${TABLES[@]}"; do
   exists="$(psql "$DRILL_URL" -At -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.\"$table\"') IS NOT NULL")"
   if [[ "$exists" != "t" ]]; then
-    echo "VERIFIKASI GAGAL: tabel $table tidak ada di database drill $DRILL_DB" >&2
+    echo "VERIFICATION FAILED: table $table is missing from drill database $DRILL_DB" >&2
     echo "Cleanup: psql \"<ADMIN_URL>\" -c 'DROP DATABASE \"$DRILL_DB\"'" >&2
     exit 1
   fi
@@ -115,16 +115,16 @@ done
 PENDING_MIGRATIONS="$(psql "$DRILL_URL" -At -v ON_ERROR_STOP=1 \
   -c 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL')"
 if [[ "$PENDING_MIGRATIONS" != "0" ]]; then
-  echo "VERIFIKASI GAGAL: ada $PENDING_MIGRATIONS migrasi belum selesai/di-rollback" >&2
+  echo "VERIFICATION FAILED: $PENDING_MIGRATIONS migrations are unfinished/rolled back" >&2
   exit 1
 fi
 
-echo "Verifikasi tabel inti (jumlah baris):"
+echo "Core table verification (row counts):"
 for table in "${TABLES[@]}"; do
   count="$(psql "$DRILL_URL" -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM \"$table\"")"
   echo "  - $table: $count"
 done
 
-echo "DRILL OK: $DRILL_DB dari $DUMP_BASE dalam ${RESTORE_MS} ms"
-echo "Langkah berikut (operator): arahkan aplikasi staging ke database drill untuk smoke /api/health + login, lalu hapus:"
+echo "DRILL OK: $DRILL_DB from $DUMP_BASE in ${RESTORE_MS} ms"
+echo "Next steps (operator): point the staging app at the drill database for a smoke test of /api/health + login, then delete it:"
 echo "  psql \"<ADMIN_URL>\" -c 'DROP DATABASE \"$DRILL_DB\"'"

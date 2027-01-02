@@ -2,23 +2,23 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Halaman tidak ditemukan',
+  title: 'Page not found',
 };
 
 export default function NotFound() {
   return (
-    <main id="konten" className="page">
+    <main id="content" className="page">
       <header className="hero">
-        <p className="eyebrow">404 · Tidak ditemukan</p>
-        <h1>Halaman atau proyek tidak ditemukan</h1>
+        <p className="eyebrow">404 · Not found</p>
+        <h1>Page or project not found</h1>
         <p className="lead">
-          Alamat yang Anda buka tidak ada atau sudah dipindahkan. Kembali ke halaman Proyek untuk
-          melanjutkan.
+          The address you opened does not exist or has been moved. Return to the Projects page to
+          continue.
         </p>
       </header>
-      <div className="aksi">
-        <Link href="/proyek" className="tombol tombol-utama">
-          Kembali ke Proyek
+      <div className="actions">
+        <Link href="/projects" className="button button-primary">
+          Back to Projects
         </Link>
       </div>
     </main>

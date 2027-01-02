@@ -4,20 +4,20 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import { hashPassword } from '../src/lib/password';
 
 /**
- * Seed data demo netral dan idempoten: 2 tim, 2 proyek, 2 pengguna, 2 tugas.
- * Jalankan dengan `npm run db:seed` setelah database lokal siap.
+ * Neutral, idempotent demo seed data: 2 teams, 2 projects, 2 users, 2 tasks.
+ * Run with `npm run db:seed` once the local database is ready.
  *
- * Akun demo: bila SEED_DEMO_PASSWORD diatur (minimal 8 karakter), akun demo
- * yang masih memakai placeholder akan diberi hash Argon2id dari password
- * tersebut sehingga dapat dipakai login lokal. Tanpa env itu, akun demo tetap
- * memakai placeholder yang tidak dapat dipakai login.
+ * Demo accounts: if SEED_DEMO_PASSWORD is set (at least 8 characters), demo
+ * accounts still using the placeholder are given an Argon2id hash of that
+ * password so they can be used for local login. Without that env, demo accounts
+ * keep the placeholder that cannot be used to log in.
  */
 
-const DEMO_PASSWORD_HASH_PLACEHOLDER = 'disabled:login-belum-diimplementasikan';
+const DEMO_PASSWORD_HASH_PLACEHOLDER = 'disabled:login-not-implemented';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
-  throw new Error('DATABASE_URL belum diatur. Salin .env.example menjadi .env terlebih dahulu.');
+  throw new Error('DATABASE_URL is not set. Copy .env.example to .env first.');
 }
 
 const adapter = new PrismaPg({ connectionString });
@@ -28,7 +28,7 @@ async function main(): Promise<void> {
   let demoPasswordHash: string | null = null;
   if (demoPassword) {
     if (demoPassword.length < 8) {
-      throw new Error('SEED_DEMO_PASSWORD minimal 8 karakter.');
+      throw new Error('SEED_DEMO_PASSWORD must be at least 8 characters.');
     }
     demoPasswordHash = await hashPassword(demoPassword);
   }
@@ -48,10 +48,10 @@ async function main(): Promise<void> {
 
   const member = await prisma.user.upsert({
     where: { email: 'anggota@demo.local' },
-    update: { name: 'Anggota Demo' },
+    update: { name: 'Demo Member' },
     create: {
       email: 'anggota@demo.local',
-      name: 'Anggota Demo',
+      name: 'Demo Member',
       passwordHash: demoPasswordHash ?? DEMO_PASSWORD_HASH_PLACEHOLDER,
     },
   });
@@ -88,23 +88,23 @@ async function main(): Promise<void> {
   });
 
   const projectAlpha = await prisma.project.upsert({
-    where: { teamId_name: { teamId: alpha.id, name: 'Aplikasi Kasir' } },
+    where: { teamId_name: { teamId: alpha.id, name: 'Cashier App' } },
     update: {},
     create: {
       teamId: alpha.id,
-      name: 'Aplikasi Kasir',
-      description: 'Contoh proyek demo untuk tim Alpha Studio.',
+      name: 'Cashier App',
+      description: 'Sample demo project for the Alpha Studio team.',
       createdById: admin.id,
     },
   });
 
   const projectBeta = await prisma.project.upsert({
-    where: { teamId_name: { teamId: beta.id, name: 'Situs Profil' } },
+    where: { teamId_name: { teamId: beta.id, name: 'Profile Site' } },
     update: {},
     create: {
       teamId: beta.id,
-      name: 'Situs Profil',
-      description: 'Contoh proyek demo untuk tim Beta Works.',
+      name: 'Profile Site',
+      description: 'Sample demo project for the Beta Works team.',
       createdById: admin.id,
     },
   });
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     create: {
       id: 'seed-alpha-task-1',
       projectId: projectAlpha.id,
-      title: 'Siapkan struktur halaman kasir',
+      title: 'Set up the cashier page-content structure',
       status: 'TODO',
       priority: 'MEDIUM',
       position: 0,
@@ -129,7 +129,7 @@ async function main(): Promise<void> {
     create: {
       id: 'seed-beta-task-1',
       projectId: projectBeta.id,
-      title: 'Kumpulkan konten profil',
+      title: 'Collect profile content',
       status: 'TODO',
       priority: 'LOW',
       position: 0,
@@ -138,13 +138,13 @@ async function main(): Promise<void> {
   });
 
   console.log(
-    `Seed selesai: tim "${alpha.name}" & "${beta.name}", proyek "${projectAlpha.name}" & "${projectBeta.name}".`,
+    `Seed done: teams "${alpha.name}" & "${beta.name}", projects "${projectAlpha.name}" & "${projectBeta.name}".`,
   );
 }
 
 main()
   .catch((error: unknown) => {
-    console.error('Seed gagal:', error);
+    console.error('Seed failed:', error);
     process.exitCode = 1;
   })
   .finally(async () => {

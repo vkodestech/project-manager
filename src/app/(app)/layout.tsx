@@ -8,8 +8,8 @@ import { getWorkspaceContext } from '@/server/workspace';
 export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const user = await requireUser();
   const [context, store] = await Promise.all([getWorkspaceContext(user.id), cookies()]);
-  const tema = store.get('vk-tema')?.value === 'dark' ? 'dark' : 'light';
-  const sisi = store.get('vk-side')?.value === 'ciut' ? 'ciut' : 'lebar';
+  const theme = store.get('vk-theme')?.value === 'dark' ? 'dark' : 'light';
+  const side = store.get('vk-side')?.value === 'collapsed' ? 'collapsed' : 'expanded';
   const projects = context.activeTeamId ? await listProjectOptions(context.activeTeamId) : [];
 
   return (
@@ -18,8 +18,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       teams={context.memberships}
       activeTeamId={context.activeTeamId}
       projects={projects}
-      temaAwal={tema}
-      sisiAwal={sisi}
+      initialTheme={theme}
+      initialSide={side}
     >
       {children}
     </AppShell>

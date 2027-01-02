@@ -15,11 +15,11 @@ export function getRequestId(request: Request): string {
 }
 
 export function getClientIp(request: Request): string {
-  // Deployment di belakang reverse proxy tepercaya: nginx mengisi X-Real-IP
-  // dengan alamat klien dan menambahkan alamat klien di ujung kanan
-  // X-Forwarded-For. Ambil X-Real-IP lebih dulu, lalu entri paling kanan XFF
-  // (bukan paling kiri yang bisa dipalsukan klien). Tanpa proxy, hasilnya
-  // 'unknown' dan batas rate limit per-IP berlaku longgar untuk dev lokal.
+  // Deployment behind a trusted reverse proxy: nginx fills X-Real-IP with the
+  // client address and appends the client address to the right end of
+  // X-Forwarded-For. Prefer X-Real-IP, then the rightmost XFF entry (not the
+  // leftmost, which clients can spoof). Without a proxy, the result is
+  // 'unknown' and the per-IP rate limit is lenient for local dev.
   const realIp = request.headers.get('x-real-ip')?.trim();
   const forwarded = request.headers.get('x-forwarded-for');
   const lastForwarded = forwarded
@@ -33,10 +33,10 @@ export function getClientIp(request: Request): string {
 }
 
 /**
- * Perlindungan CSRF berbasis Origin untuk semua mutasi API.
- * Permintaan dari browser modern selalu menyertakan Origin (POST/PUT/PATCH/
- * DELETE). Permintaan tanpa Origin diterima hanya bila Sec-Fetch-Site
- * menyatakan same-origin. Origin asing atau "null" selalu ditolak.
+ * Origin-based CSRF protection for all API mutations.
+ * Modern browser requests always include Origin (POST/PUT/PATCH/DELETE).
+ * Requests without Origin are accepted only when Sec-Fetch-Site reports
+ * same-origin. Foreign origins or "null" are always rejected.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const allowed = new Set<string>();
@@ -45,21 +45,21 @@ export function isSameOriginRequest(request: Request): boolean {
     try {
       allowed.add(new URL(appUrl).origin);
     } catch {
-      // APP_URL tidak valid: abaikan, origin request masih dipakai
+      // invalid APP_URL: ignore, the request origin is still used
     }
   }
   try {
     allowed.add(new URL(request.url).origin);
   } catch {
-    // abaikan
+    // ignore
   }
 
   const origin = request.headers.get('origin');
   if (origin) {
     if (origin === 'null') return false;
     if (allowed.has(origin)) return true;
-    // Di belakang reverse proxy, request.url bisa ber-origin internal (http).
-    // Bandingkan juga dengan Host + X-Forwarded-Proto.
+    // Behind a reverse proxy, request.url may have an internal origin (http).
+    // Also compare against Host + X-Forwarded-Proto.
     const host = request.headers.get('host');
     if (host) {
       const proto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
@@ -109,7 +109,7 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
   }
 }
 
-/** Pembungkus route handler: correlation ID, no-store, metrik log, dan galat 500 generik. */
+/** Route handler wrapper: correlation ID, no-store, log metrics, and a generic 500 error. */
 export async function withApi(
   request: Request,
   handler: (context: { requestId: string }) => Promise<NextResponse>,
@@ -129,7 +129,7 @@ export async function withApi(
       errorName: errorNameOf(error),
       errorCode: errorCodeOf(error),
     });
-    const response = jsonError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan pada server. Silakan coba lagi.');
+    const response = jsonError(500, 'INTERNAL_ERROR', 'An error occurred on the server. Please try again.');
     response.headers.set('X-Request-Id', requestId);
     status = 500;
     return response;
@@ -147,5 +147,5 @@ export async function withApi(
 
 export function rejectCsrf(requestId: string): NextResponse {
   logEvent('warn', 'api.csrf_rejected', { requestId });
-  return jsonError(403, 'CSRF_REJECTED', 'Permintaan ditolak karena asal permintaan tidak valid.');
+  return jsonError(403, 'CSRF_REJECTED', 'Request rejected because the request origin is invalid.');
 }

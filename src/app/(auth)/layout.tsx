@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 
 export default function AuthLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <main id="konten" className="auth-wrap">
-      <div className="auth-kartu">
-        <Link href="/" className="auth-merek" prefetch={false}>
-          <span className="auth-merek-tanda" aria-hidden="true">
+    <main id="content" className="auth-wrap">
+      <div className="auth-card">
+        <Link href="/" className="auth-brand" prefetch={false}>
+          <span className="auth-brand-mark" aria-hidden="true">
             PM
           </span>
           <span>Project Manager</span>

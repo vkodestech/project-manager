@@ -16,7 +16,7 @@ import { logEvent } from '@/server/logger';
 export const runtime = 'nodejs';
 
 const INVALID_TOKEN_MESSAGE =
-  'Tautan atur ulang kata sandi tidak valid, sudah dipakai, atau sudah kedaluwarsa. Silakan minta tautan baru.';
+  'The password reset link is invalid, has already been used, or has expired. Please request a new one.';
 
 class ResetTokenRejectedError extends Error {
   constructor() {
@@ -30,11 +30,11 @@ export async function POST(request: Request): Promise<Response> {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     const parsed = validateResetPassword(body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data kata sandi baru Anda.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Please check your new password details.', {
         fields: parsed.fields,
       });
     }
@@ -53,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
         if (!record || record.usedAt !== null || record.expiresAt.getTime() <= now.getTime()) {
           throw new ResetTokenRejectedError();
         }
-        // Klaim token secara atomik: hanya satu permintaan yang bisa mengubah usedAt.
+        // Claim the token atomically: only one request can update usedAt.
         const claimed = await tx.passwordResetToken.updateMany({
           where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
           data: { usedAt: now },
@@ -64,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
           where: { id: record.userId },
           data: { passwordHash },
         });
-        // Cabut semua sesi aktif pengguna setelah kata sandi berhasil diubah.
+        // Revoke all active sessions for the user after the password is successfully changed.
         await tx.session.updateMany({
           where: { userId: record.userId, revokedAt: null },
           data: { revokedAt: now },
@@ -79,8 +79,8 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const response = jsonOk({
-      message: 'Kata sandi berhasil diubah. Silakan masuk dengan kata sandi baru.',
-      redirectTo: '/masuk?status=reset',
+      message: 'Your password has been changed. Please sign in with your new password.',
+      redirectTo: '/login?status=reset',
     });
     clearSessionCookie(response);
     logEvent('info', 'auth.password_reset.completed', { requestId });

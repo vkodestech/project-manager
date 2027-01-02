@@ -9,9 +9,9 @@ interface RouteContext {
   readonly params: Promise<{ id: string }>;
 }
 
-const DUPLICATE_NAME_MESSAGE = 'Nama proyek sudah dipakai di tim ini.';
+const DUPLICATE_NAME_MESSAGE = 'This project name is already used in this team.';
 
-/** GET /api/projects/[id] — detail proyek (anggota tim; arsip hanya ADMIN). */
+/** GET /api/projects/[id] — project details (team members; archive ADMIN only). */
 export async function GET(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async () => {
     const auth = await requireApiTeam();
@@ -19,15 +19,15 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
 
     const { id } = await context.params;
     const access = await getProjectAccess(id, auth.user.id, auth.teamId);
-    if (!access) return jsonError(404, 'NOT_FOUND', 'Proyek tidak ditemukan.');
+    if (!access) return jsonError(404, 'NOT_FOUND', 'Project not found.');
 
     const project = await getProjectDetail(id);
-    if (!project) return jsonError(404, 'NOT_FOUND', 'Proyek tidak ditemukan.');
+    if (!project) return jsonError(404, 'NOT_FOUND', 'Project not found.');
     return jsonOk({ project, role: access.membership.role });
   });
 }
 
-/** PATCH /api/projects/[id] — ubah nama/deskripsi proyek (khusus ADMIN, proyek aktif). */
+/** PATCH /api/projects/[id] — update project name/description/status (ADMIN only, active project). */
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
@@ -36,20 +36,20 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     const { id } = await context.params;
     const access = await getProjectAccess(id, auth.user.id, auth.teamId);
-    if (!access) return jsonError(404, 'NOT_FOUND', 'Proyek tidak ditemukan.');
+    if (!access) return jsonError(404, 'NOT_FOUND', 'Project not found.');
     if (access.membership.role !== 'ADMIN') {
-      return jsonError(403, 'FORBIDDEN', 'Hanya admin tim yang dapat mengubah proyek.');
+      return jsonError(403, 'FORBIDDEN', 'Only team admins can update projects.');
     }
     if (access.project.archivedAt !== null) {
-      return jsonError(409, 'PROJECT_ARCHIVED', 'Proyek diarsipkan dan hanya dapat dibaca.');
+      return jsonError(409, 'PROJECT_ARCHIVED', 'The project is archived and read-only.');
     }
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     const parsed = validateProjectUpdate(body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data proyek Anda.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Check your project data again.', {
         fields: parsed.fields,
       });
     }
@@ -61,7 +61,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
           fields: { name: DUPLICATE_NAME_MESSAGE },
         });
       }
-      return jsonError(404, 'NOT_FOUND', 'Proyek tidak ditemukan.');
+      return jsonError(404, 'NOT_FOUND', 'Project not found.');
     }
     return jsonOk({ project: result.project });
   });

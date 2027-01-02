@@ -3,30 +3,30 @@
 import { useEffect, type RefObject } from 'react';
 
 /**
- * Tutup panel saat pengguna menekan Escape atau mengeklik di luar elemen
- * (termasuk tombol pemicu di dalam `ref`). Hanya aktif ketika `aktif` true.
- * Bila `pemicu` diberikan, fokus dikembalikan ke elemen pemicu saat Escape.
+ * Close the panel when the user presses Escape or clicks outside the element
+ * (including the trigger button inside `ref`). Only active when `active` is true.
+ * When `trigger` is provided, focus returns to the trigger element on Escape.
  */
 export function useDismiss(
   ref: RefObject<HTMLElement | null>,
-  aktif: boolean,
-  tutup: () => void,
-  pemicu?: RefObject<HTMLElement | null>,
+  active: boolean,
+  close: () => void,
+  trigger?: RefObject<HTMLElement | null>,
 ): void {
   useEffect(() => {
-    if (!aktif) return;
+    if (!active) return;
 
     function onPointerDown(event: PointerEvent) {
       const el = ref.current;
       if (!el) return;
-      if (event.target instanceof Node && !el.contains(event.target)) tutup();
+      if (event.target instanceof Node && !el.contains(event.target)) close();
     }
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        tutup();
-        pemicu?.current?.focus();
+        close();
+        trigger?.current?.focus();
       }
     }
 
@@ -36,5 +36,5 @@ export function useDismiss(
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [ref, aktif, tutup, pemicu]);
+  }, [ref, active, close, trigger]);
 }

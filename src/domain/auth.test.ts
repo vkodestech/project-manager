@@ -24,75 +24,75 @@ import { generateToken } from './tokens';
 
 const NOW = new Date('2026-12-31T10:00:00.000Z');
 
-describe('validasi autentikasi', () => {
-  it('menormalkan nama (trim) dan menolak nama kosong/terlalu panjang', () => {
+describe('authentication validation', () => {
+  it('normalizes names (trim) and rejects empty or too-long names', () => {
     expect(validateName('  Budi Santoso  ')).toBe('Budi Santoso');
     expect(() => validateName('   ')).toThrow(AuthValidationError);
-    expect(() => validateName('a'.repeat(121))).toThrow(/maksimal 120/);
+    expect(() => validateName('a'.repeat(121))).toThrow(/at most 120/);
   });
 
-  it('menormalkan email ke lowercase dan menolak format salah', () => {
+  it('normalizes email to lowercase and rejects invalid formats', () => {
     expect(validateEmail('  Budi@Example.COM ')).toBe('budi@example.com');
-    expect(() => validateEmail('bukan-email')).toThrow('Format email tidak valid.');
-    expect(() => validateEmail(123)).toThrow('Format email tidak valid.');
+    expect(() => validateEmail('not-an-email')).toThrow('Invalid email format.');
+    expect(() => validateEmail(123)).toThrow('Invalid email format.');
   });
 
-  it('menolak kata sandi di bawah 8 karakter dengan pesan yang menyebut minimum', () => {
+  it('rejects passwords under 8 characters with a message stating the minimum', () => {
     expect(PASSWORD_MIN_LENGTH).toBe(8);
-    expect(() => validatePassword('1234567')).toThrow('Kata sandi minimal 8 karakter.');
-    expect(() => validatePassword('')).toThrow('Kata sandi minimal 8 karakter.');
-    expect(() => validatePassword(undefined)).toThrow('Kata sandi minimal 8 karakter.');
-    expect(() => validatePassword('a'.repeat(129))).toThrow('Kata sandi maksimal 128 karakter.');
+    expect(() => validatePassword('1234567')).toThrow('Password must be at least 8 characters.');
+    expect(() => validatePassword('')).toThrow('Password must be at least 8 characters.');
+    expect(() => validatePassword(undefined)).toThrow('Password must be at least 8 characters.');
+    expect(() => validatePassword('a'.repeat(129))).toThrow('Password must be at most 128 characters.');
     expect(validatePassword('12345678')).toBe('12345678');
   });
 
-  it('mengumpulkan semua galat pendaftaran sekaligus', () => {
-    const result = validateRegistration({ name: ' ', email: 'x', password: 'pendek' });
+  it('collects all registration errors at once', () => {
+    const result = validateRegistration({ name: ' ', email: 'x', password: 'short' });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.fields.name).toContain('Nama');
-    expect(result.fields.email).toBe('Format email tidak valid.');
-    expect(result.fields.password).toBe('Kata sandi minimal 8 karakter.');
+    expect(result.fields.name).toContain('Name');
+    expect(result.fields.email).toBe('Invalid email format.');
+    expect(result.fields.password).toBe('Password must be at least 8 characters.');
   });
 
-  it('menerima pendaftaran valid dengan email lowercase', () => {
+  it('accepts valid registration with a lowercase email', () => {
     const result = validateRegistration({
       name: ' Siti ',
       email: 'SITI@Example.com',
-      password: 'kata-sandi-kuat',
+      password: 'strong-password',
     });
     expect(result).toEqual({
       ok: true,
-      value: { name: 'Siti', email: 'siti@example.com', password: 'kata-sandi-kuat' },
+      value: { name: 'Siti', email: 'siti@example.com', password: 'strong-password' },
     });
   });
 
-  it('validasi login meminta email valid dan kata sandi terisi', () => {
-    const bad = validateLogin({ email: 'salah', password: '' });
+  it('login validation requires a valid email and a filled password', () => {
+    const bad = validateLogin({ email: 'wrong', password: '' });
     expect(bad.ok).toBe(false);
     if (!bad.ok) {
-      expect(bad.fields.email).toBe('Format email tidak valid.');
-      expect(bad.fields.password).toBe('Kata sandi wajib diisi.');
+      expect(bad.fields.email).toBe('Invalid email format.');
+      expect(bad.fields.password).toBe('Password is required.');
     }
-    const ok = validateLogin({ email: 'A@B.co', password: 'rahasia' });
-    expect(ok).toEqual({ ok: true, value: { email: 'a@b.co', password: 'rahasia' } });
+    const ok = validateLogin({ email: 'A@B.co', password: 'secret' });
+    expect(ok).toEqual({ ok: true, value: { email: 'a@b.co', password: 'secret' } });
   });
 
-  it('validasi reset menolak token dengan format salah dan kata sandi pendek', () => {
-    const bad = validateResetPassword({ token: 'pendek', password: '123' });
+  it('reset validation rejects badly formatted tokens and short passwords', () => {
+    const bad = validateResetPassword({ token: 'short', password: '123' });
     expect(bad.ok).toBe(false);
     if (!bad.ok) {
-      expect(bad.fields.token).toContain('tidak valid');
-      expect(bad.fields.password).toBe('Kata sandi minimal 8 karakter.');
+      expect(bad.fields.token).toContain('invalid');
+      expect(bad.fields.password).toBe('Password must be at least 8 characters.');
     }
     const token = generateToken();
-    const ok = validateResetPassword({ token, password: 'kata-sandi-baru' });
-    expect(ok).toEqual({ ok: true, value: { token, password: 'kata-sandi-baru' } });
+    const ok = validateResetPassword({ token, password: 'new-password' });
+    expect(ok).toEqual({ ok: true, value: { token, password: 'new-password' } });
   });
 });
 
-describe('masa berlaku sesi dan token reset', () => {
-  it('sesi berlaku 7 hari dan tidak aktif bila dicabut/kedaluwarsa', () => {
+describe('session and reset token lifetimes', () => {
+  it('sessions are valid for 7 days and inactive when revoked or expired', () => {
     expect(SESSION_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000);
     const expiresAt = createSessionExpiry(NOW);
     expect(expiresAt.toISOString()).toBe('2027-01-07T10:00:00.000Z');
@@ -101,7 +101,7 @@ describe('masa berlaku sesi dan token reset', () => {
     expect(isSessionActive({ revokedAt: null, expiresAt: NOW }, NOW)).toBe(false);
   });
 
-  it('token reset berlaku 1 jam, sekali pakai, dan menolak kedaluwarsa', () => {
+  it('reset tokens are valid for 1 hour, single-use, and reject expired ones', () => {
     expect(RESET_TOKEN_TTL_MS).toBe(60 * 60 * 1000);
     const expiresAt = createPasswordResetExpiry(NOW);
     expect(expiresAt.toISOString()).toBe('2026-12-31T11:00:00.000Z');
@@ -110,7 +110,7 @@ describe('masa berlaku sesi dan token reset', () => {
     expect(isResetTokenUsable({ usedAt: null, expiresAt: NOW }, NOW)).toBe(false);
   });
 
-  it('memvalidasi format token sesi dan token reset', () => {
+  it('validates session and reset token formats', () => {
     const token = generateToken();
     expect(isValidSessionTokenFormat(token)).toBe(true);
     expect(isValidResetTokenFormat(token)).toBe(true);
@@ -119,13 +119,13 @@ describe('masa berlaku sesi dan token reset', () => {
     expect(isValidResetTokenFormat('<script>')).toBe(false);
   });
 
-  it('membuat URL reset dengan token di fragmen, bukan query', () => {
+  it('builds the reset URL with the token in the fragment, not the query', () => {
     const url = buildResetUrl('https://pm.example.com/', 'tok_en-123');
-    expect(url).toBe('https://pm.example.com/atur-ulang-kata-sandi#token=tok_en-123');
+    expect(url).toBe('https://pm.example.com/reset-password#token=tok_en-123');
     expect(url).not.toContain('?token=');
   });
 
-  it('bucket rate limit berupa SHA-256 hex yang stabil', () => {
+  it('rate limit bucket is a stable SHA-256 hex digest', () => {
     const a = rateLimitBucketKey('login', 'budi@example.com', '127.0.0.1');
     const b = rateLimitBucketKey('login', 'budi@example.com', '127.0.0.1');
     const c = rateLimitBucketKey('login', 'budi@example.com', '127.0.0.2');
@@ -135,7 +135,7 @@ describe('masa berlaku sesi dan token reset', () => {
     expect(a).not.toContain('budi');
   });
 
-  it('konstanta rate limit sesuai PRD', () => {
+  it('rate limit constants match the PRD', () => {
     expect(LOGIN_FAILURE_WINDOW_MS).toBe(15 * 60 * 1000);
   });
 });

@@ -30,14 +30,14 @@ export async function POST(request: Request): Promise<Response> {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     let email: string;
     try {
       email = validateEmail(body.email);
     } catch (error) {
       if (error instanceof AuthValidationError) {
-        return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali alamat email Anda.', {
+        return jsonError(422, 'VALIDATION_ERROR', 'Please check your email address.', {
           fields: { email: error.message },
         });
       }
@@ -55,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError(
         429,
         'RATE_LIMITED',
-        'Terlalu banyak permintaan atur ulang kata sandi. Silakan coba lagi nanti.',
+        'Too many password reset requests. Please try again later.',
         { headers: { 'Retry-After': String(limit.retryAfterSeconds) } },
       );
     }
@@ -68,7 +68,7 @@ export async function POST(request: Request): Promise<Response> {
       const tokenHash = hashToken(token);
       const expiresAt = createPasswordResetExpiry(now);
 
-      // Batalkan token lama yang belum dipakai agar hanya tautan terbaru berlaku.
+      // Revoke unused old tokens so only the latest link is valid.
       await prisma.$transaction([
         prisma.passwordResetToken.updateMany({
           where: { userId: user.id, usedAt: null, expiresAt: { gt: now } },
@@ -85,7 +85,7 @@ export async function POST(request: Request): Promise<Response> {
         await sendPasswordResetEmail(getMailer(), email, resetUrl);
         logEvent('info', 'auth.password_reset.email_sent', { requestId });
       } catch (error) {
-        // Jangan catat email, token, atau URL; respons tetap generik.
+        // Do not log the email, token, or URL; keep the response generic.
         logEvent('error', 'auth.password_reset.mail_failed', {
           requestId,
           errorName: errorNameOf(error),
@@ -101,7 +101,7 @@ export async function POST(request: Request): Promise<Response> {
         errorName: errorNameOf(error),
         errorCode: errorCodeOf(error),
       });
-      return jsonError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan pada server. Silakan coba lagi.');
+      return jsonError(500, 'INTERNAL_ERROR', 'An error occurred on the server. Please try again.');
     }
   });
 }

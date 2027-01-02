@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Aplikasi web Project Manager multi-tim (Next.js App Router + PostgreSQL + Prisma).",
+  "description": "Multi-team Project Manager web application (Next.js App Router + PostgreSQL + Prisma).",
   "engines": {
     "node": ">=20.19"
   },
@@ -26,6 +26,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "create:admin": "tsx scripts/create-admin.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

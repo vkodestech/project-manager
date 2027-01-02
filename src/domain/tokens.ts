@@ -1,10 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /**
- * Token acak untuk undangan tim dan reset kata sandi.
- * Token plaintext hanya boleh dikirim ke pengguna; database hanya menyimpan
- * hash SHA-256 hex (64 karakter). SHA-256 cukup karena token memiliki entropi
- * 256 bit (tidak seperti kata sandi yang butuh KDF lambat).
+ * Random tokens for team invitations and password resets.
+ * The plaintext token may only be sent to the user; the database only stores
+ * its SHA-256 hex hash (64 characters). SHA-256 is sufficient because the token
+ * has 256 bits of entropy (unlike passwords, which need a slow KDF).
  */
 
 export const TOKEN_BYTES = 32;

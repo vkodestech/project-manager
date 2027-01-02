@@ -2,162 +2,162 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
-import { Ikon } from './icons';
-import { kelas } from './format';
-import { NAV_UTAMA, aktifDi } from './nav';
-import { PemilihTim, PERAN_LABEL, type TimRingkas } from './pemilih-tim';
-import { useSisi } from './providers';
+import { Icon } from './icons';
+import { cn } from './format';
+import { MAIN_NAV, activeAt } from './nav';
+import { TeamPicker, ROLE_LABELS, type TeamSummary } from './team-picker';
+import { useSide } from './providers';
 
 export interface SidebarUser {
   readonly name: string;
   readonly email: string;
 }
 
-interface IsiSampingProps {
-  readonly teams: readonly TimRingkas[];
+interface SidebarContentProps {
+  readonly teams: readonly TeamSummary[];
   readonly activeTeamId: string | null;
   readonly user: SidebarUser;
   readonly pathname: string;
-  readonly onBantuan: () => void;
-  readonly onTutupPonsel?: () => void;
+  readonly onHelp: () => void;
+  readonly onCloseMobile?: () => void;
 }
 
-/** Isi sidebar yang dipakai di desktop (rail) dan drawer ponsel. */
-export function IsiSamping({
+/** Sidebar content used on desktop (rail) and in the mobile drawer. */
+export function SidebarContent({
   teams,
   activeTeamId,
   user,
   pathname,
-  onBantuan,
-  onTutupPonsel,
-}: IsiSampingProps) {
-  const { ciut, aturCiut } = useSisi();
-  const aktif = aktifDi(pathname, NAV_UTAMA);
-  const timAktif = teams.find((t) => t.teamId === activeTeamId) ?? teams[0] ?? null;
+  onHelp,
+  onCloseMobile,
+}: SidebarContentProps) {
+  const { collapsed, setCollapsed } = useSide();
+  const active = activeAt(pathname, MAIN_NAV);
+  const activeTeam = teams.find((t) => t.teamId === activeTeamId) ?? teams[0] ?? null;
 
   return (
     <>
-      <div className="side-kepala">
-        <Link href="/proyek" className="logo">
-          <span className="logo-tanda" aria-hidden="true">
+      <div className="side-header">
+        <Link href="/projects" className="logo">
+          <span className="logo-mark" aria-hidden="true">
             PM
           </span>
-          <span className="logo-teks">
-            <span className="logo-kata">Project</span>
+          <span className="logo-text">
+            <span className="logo-word">Project</span>
             <span className="logo-sub">Manager</span>
           </span>
-          <span className="sr-only">— ke Proyek</span>
+          <span className="sr-only">— Go to Projects</span>
         </Link>
-        {onTutupPonsel ? (
+        {onCloseMobile ? (
           <button
             type="button"
-            className="ikon-btn side-tutup"
-            aria-label="Tutup menu navigasi"
-            onClick={onTutupPonsel}
+            className="icon-button side-close"
+            aria-label="Close navigation menu"
+            onClick={onCloseMobile}
           >
-            <Ikon nama="x" ukuran={18} />
+            <Icon name="x" size={18} />
           </button>
         ) : (
           <button
             type="button"
             className="side-toggle"
-            aria-label={ciut ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
-            aria-expanded={!ciut}
-            aria-controls="nav-samping"
-            onClick={() => aturCiut(!ciut)}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            aria-controls="side-nav"
+            onClick={() => setCollapsed(!collapsed)}
           >
-            <Ikon nama="sidebar" ukuran={18} />
+            <Icon name="sidebar" size={18} />
           </button>
         )}
       </div>
 
-      {onTutupPonsel ? (
-        <PemilihTim teams={teams} activeTeamId={activeTeamId} onSelesai={onTutupPonsel} />
+      {onCloseMobile ? (
+        <TeamPicker teams={teams} activeTeamId={activeTeamId} onDone={onCloseMobile} />
       ) : (
-        <PemilihTim teams={teams} activeTeamId={activeTeamId} />
+        <TeamPicker teams={teams} activeTeamId={activeTeamId} />
       )}
 
-      <nav className="nav" aria-label="Navigasi utama">
-        <p className="nav-label">Ruang kerja</p>
-        {NAV_UTAMA.map((item) => {
-          const terpilih = aktif?.href === item.href;
+      <nav className="nav" aria-label="Main navigation">
+        <p className="nav-label">Workspace</p>
+        {MAIN_NAV.map((item) => {
+          const selected = active?.href === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={kelas('nav-item', terpilih && 'aktif')}
-              aria-current={terpilih ? 'page' : undefined}
+              className={cn('nav-item', selected && 'active')}
+              aria-current={selected ? 'page' : undefined}
               aria-label={item.label}
               title={item.label}
-              onClick={onTutupPonsel}
+              onClick={onCloseMobile}
             >
-              <Ikon nama={item.ikon} ukuran={18} />
+              <Icon name={item.icon} size={18} />
               <span>{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className="side-bawah">
-        <div className="bantuan-kartu">
+      <div className="side-bottom">
+        <div className="help-card">
           <strong>
-            <Ikon nama="help" ukuran={16} />
-            Bantuan singkat
+            <Icon name="help" size={16} />
+            Quick help
           </strong>
-          <p>Tekan Ctrl+K atau / untuk mencari proyek dan halaman.</p>
-          <button type="button" className="tombol tombol-kecil" onClick={onBantuan}>
-            Lihat pintasan
+          <p>Press Ctrl+K or / to search projects and pages.</p>
+          <button type="button" className="button button-small" onClick={onHelp}>
+            View shortcuts
           </button>
         </div>
-        <p className="side-versi">
-          {timAktif ? `${PERAN_LABEL[timAktif.role]} · ${user.name}` : user.name}
+        <p className="side-version">
+          {activeTeam ? `${ROLE_LABELS[activeTeam.role]} · ${user.name}` : user.name}
         </p>
       </div>
     </>
   );
 }
 
-interface DialogNavPonselProps {
-  readonly buka: boolean;
-  readonly tutup: () => void;
+interface MobileNavDialogProps {
+  readonly open: boolean;
+  readonly close: () => void;
   readonly children: ReactNode;
 }
 
-/** Drawer navigasi ponsel berbasis <dialog> native (fokus terperangkap, Esc menutup). */
-export function DialogNavPonsel({ buka, tutup, children }: DialogNavPonselProps) {
+/** Mobile navigation drawer based on native <dialog> (focus trapped, Esc closes). */
+export function MobileNavDialog({ open, close, children }: MobileNavDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (buka && !d.open) {
+    if (open && !d.open) {
       d.showModal();
-    } else if (!buka && d.open) {
+    } else if (!open && d.open) {
       d.close();
     }
-  }, [buka]);
+  }, [open]);
 
   function onClickBackdrop(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) tutup();
+    if (event.target === event.currentTarget) close();
   }
 
   return (
     <dialog
       ref={ref}
-      id="nav-ponsel"
-      className="nav-dlg"
-      aria-label="Menu navigasi"
+      id="mobile-nav"
+      className="nav-dialog"
+      aria-label="Navigation menu"
       onCancel={(event) => {
         event.preventDefault();
-        tutup();
+        close();
       }}
       onClick={onClickBackdrop}
       onClose={() => {
-        if (buka) tutup();
+        if (open) close();
       }}
     >
-      {buka ? (
-        <aside className="side side-ponsel" aria-label="Navigasi samping">
+      {open ? (
+        <aside className="side side-mobile" aria-label="Side navigation">
           {children}
         </aside>
       ) : null}

@@ -1,9 +1,9 @@
 import 'dotenv/config';
 import { defineConfig } from 'prisma/config';
 
-// Fallback hanya untuk perintah CLI offline (validate/generate/migrate diff)
-// saat .env belum ada. Tidak ada rahasia di sini; nilai produksi selalu datang
-// dari environment variable DATABASE_URL.
+// Fallback only for offline CLI commands (validate/generate/migrate diff)
+// when .env does not exist yet. No secrets here; production values always come
+// from the DATABASE_URL environment variable.
 const LOCAL_DATABASE_URL =
   'postgresql://project_manager:project_manager@localhost:5433/project_manager?schema=public';
 

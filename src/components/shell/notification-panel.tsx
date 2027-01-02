@@ -1,24 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Ikon } from './icons';
+import { Icon } from './icons';
 
-interface Notifikasi {
+interface Notification {
   readonly id: string;
-  readonly judul: string;
-  readonly isi: string;
+  readonly title: string;
+  readonly content: string;
 }
 
-type Status = 'memuat' | 'siap' | 'galat';
+type Status = 'loading' | 'ready' | 'error';
 
-function ambilDaftar(): Promise<Notifikasi[]> {
+function fetchList(): Promise<Notification[]> {
   return fetch('/api/notifications', {
     credentials: 'same-origin',
     cache: 'no-store',
     headers: { Accept: 'application/json' },
   })
     .then((response) => {
-      if (!response.ok) throw new Error('gagal');
+      if (!response.ok) throw new Error('failed');
       return response.json();
     })
     .then((data: unknown) => {
@@ -28,92 +28,92 @@ function ambilDaftar(): Promise<Notifikasi[]> {
         'items' in data &&
         Array.isArray((data as { items: unknown }).items)
       ) {
-        return (data as { items: Notifikasi[] }).items;
+        return (data as { items: Notification[] }).items;
       }
       return [];
     });
 }
 
-export function PanelNotif({ onTutup }: { readonly onTutup: () => void }) {
-  const [status, aturStatus] = useState<Status>('memuat');
-  const [daftar, aturDaftar] = useState<Notifikasi[]>([]);
+export function NotificationPanel({ onClose }: { readonly onClose: () => void }) {
+  const [status, setStatus] = useState<Status>('loading');
+  const [list, setList] = useState<Notification[]>([]);
 
   useEffect(() => {
-    let batal = false;
-    ambilDaftar()
+    let cancelled = false;
+    fetchList()
       .then((items) => {
-        if (batal) return;
-        aturDaftar(items);
-        aturStatus('siap');
+        if (cancelled) return;
+        setList(items);
+        setStatus('ready');
       })
       .catch(() => {
-        if (!batal) aturStatus('galat');
+        if (!cancelled) setStatus('error');
       });
     return () => {
-      batal = true;
+      cancelled = true;
     };
   }, []);
 
-  function cobaMuatUlang() {
-    aturStatus('memuat');
-    ambilDaftar()
+  function tryReload() {
+    setStatus('loading');
+    fetchList()
       .then((items) => {
-        aturDaftar(items);
-        aturStatus('siap');
+        setList(items);
+        setStatus('ready');
       })
-      .catch(() => aturStatus('galat'));
+      .catch(() => setStatus('error'));
   }
 
   return (
-    <div className="pop-panel notif-panel" id="panel-notif" role="region" aria-label="Pemberitahuan">
-      <div className="notif-kepala">
+    <div className="popover-panel notification-panel" id="panel-notifications" role="region" aria-label="Notifications">
+      <div className="notification-header">
         <div>
-          <p className="eyebrow">Kotak masuk</p>
-          <h2>Pemberitahuan</h2>
+          <p className="eyebrow">Inbox</p>
+          <h2>Notifications</h2>
         </div>
-        <button type="button" className="ikon-btn kecil" onClick={onTutup} aria-label="Tutup pemberitahuan">
-          <Ikon nama="x" ukuran={16} />
+        <button type="button" className="icon-button small" onClick={onClose} aria-label="Close notifications">
+          <Icon name="x" size={16} />
         </button>
       </div>
-      <div className="notif-isi">
-        {status === 'memuat' ? (
-          <div className="notif-kosong" role="status">
-            <span className="sr-only">Memuat pemberitahuan...</span>
-            <span className="kerangka" aria-hidden="true" />
-            <span className="kerangka" aria-hidden="true" />
-            <span className="kerangka pendek" aria-hidden="true" />
+      <div className="notification-content">
+        {status === 'loading' ? (
+          <div className="notification-empty" role="status">
+            <span className="sr-only">Loading notifications...</span>
+            <span className="skeleton" aria-hidden="true" />
+            <span className="skeleton" aria-hidden="true" />
+            <span className="skeleton short" aria-hidden="true" />
           </div>
         ) : null}
 
-        {status === 'galat' ? (
-          <div className="notif-kosong" role="alert">
-            <span className="notif-kosong-ikon" aria-hidden="true">
-              <Ikon nama="alert" ukuran={20} />
+        {status === 'error' ? (
+          <div className="notification-empty" role="alert">
+            <span className="notification-empty-icon" aria-hidden="true">
+              <Icon name="alert" size={20} />
             </span>
-            <strong>Gagal memuat pemberitahuan</strong>
-            <p>Periksa koneksi Anda lalu coba lagi.</p>
-            <button type="button" className="tombol tombol-kecil" onClick={cobaMuatUlang}>
-              Coba lagi
+            <strong>Failed to load notifications</strong>
+            <p>Check your connection and try again.</p>
+            <button type="button" className="button button-small" onClick={tryReload}>
+              Try again
             </button>
           </div>
         ) : null}
 
-        {status === 'siap' && daftar.length === 0 ? (
-          <div className="notif-kosong">
-            <span className="notif-kosong-ikon" aria-hidden="true">
-              <Ikon nama="bell" ukuran={20} />
+        {status === 'ready' && list.length === 0 ? (
+          <div className="notification-empty">
+            <span className="notification-empty-icon" aria-hidden="true">
+              <Icon name="bell" size={20} />
             </span>
-            <strong>Belum ada pemberitahuan</strong>
-            <p>Pemberitahuan tentang undangan tim dan pembaruan penting akan muncul di sini.</p>
+            <strong>No notifications yet</strong>
+            <p>Notifications about team invitations and important updates will appear here.</p>
           </div>
         ) : null}
 
-        {status === 'siap' && daftar.length > 0 ? (
-          <ul className="notif-daftar">
-            {daftar.map((item) => (
-              <li key={item.id} className="notif-item">
-                <strong>{item.judul}</strong>
-                <p>{item.isi}</p>
+        {status === 'ready' && list.length > 0 ? (
+          <ul className="notification-list">
+            {list.map((item) => (
+              <li key={item.id} className="notification-item">
+                <strong>{item.title}</strong>
+                <p>{item.content}</p>
               </li>
             ))}
           </ul>

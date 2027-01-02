@@ -7,16 +7,16 @@ import {
   verifyTokenHash,
 } from './tokens';
 
-describe('token undangan/reset', () => {
-  it('menghasilkan token acak yang berbeda dan cukup panjang (32 byte)', () => {
+describe('invitation/reset tokens', () => {
+  it('generates distinct random tokens that are long enough (32 bytes)', () => {
     const a = generateToken();
     const b = generateToken();
     expect(a).not.toBe(b);
-    expect(a.length).toBeGreaterThanOrEqual(43); // base64url dari 32 byte
+    expect(a.length).toBeGreaterThanOrEqual(43); // base64url of 32 bytes
     expect(a).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
-  it('hashToken deterministik, 64 hex lowercase, dan tidak sama dengan plaintext', () => {
+  it('hashToken is deterministic, 64 lowercase hex characters, and differs from plaintext', () => {
     const token = generateToken();
     const hash = hashToken(token);
     expect(hash).toBe(hashToken(token));
@@ -26,7 +26,7 @@ describe('token undangan/reset', () => {
     expect(hash).not.toContain(token);
   });
 
-  it('verifyTokenHash cocok untuk token yang benar dan gagal untuk yang salah', () => {
+  it('verifyTokenHash matches the right token and fails for the wrong one', () => {
     const token = generateToken();
     const hash = hashToken(token);
     expect(verifyTokenHash(token, hash)).toBe(true);
@@ -34,7 +34,7 @@ describe('token undangan/reset', () => {
     expect(verifyTokenHash(generateToken(), hash)).toBe(false);
   });
 
-  it('verifyTokenHash menolak hash dengan format tidak valid tanpa melempar', () => {
+  it('verifyTokenHash rejects badly formatted hashes without throwing', () => {
     expect(verifyTokenHash('token', '')).toBe(false);
     expect(verifyTokenHash('token', 'plaintext')).toBe(false);
     expect(verifyTokenHash('token', 'Z'.repeat(64))).toBe(false);

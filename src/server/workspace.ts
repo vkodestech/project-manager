@@ -20,7 +20,7 @@ export interface WorkspaceContext {
   readonly activeTeam: MembershipSummary | null;
 }
 
-/** Semua tim yang diikuti pengguna (urut keanggotaan terlama lebih dulu). */
+/** All teams the user belongs to (oldest membership first). */
 export async function listMemberships(userId: string): Promise<MembershipSummary[]> {
   const rows = await prisma.teamMembership.findMany({
     where: { userId },
@@ -39,7 +39,7 @@ export async function listMemberships(userId: string): Promise<MembershipSummary
   }));
 }
 
-/** Keanggotaan pengguna pada tim tertentu, atau null bila bukan anggota. */
+/** The user's membership in a specific team, or null when not a member. */
 export async function getMembership(userId: string, teamId: string): Promise<TeamMembership | null> {
   const row = await prisma.teamMembership.findUnique({
     where: { teamId_userId: { teamId, userId } },
@@ -49,11 +49,11 @@ export async function getMembership(userId: string, teamId: string): Promise<Tea
 }
 
 /**
- * Konteks ruang kerja untuk halaman (Server Component). Cookie `pm_team`
- * memilih tim aktif. Tanpa cookie, dipakai keanggotaan pertama. Cookie yang
- * menunjuk tim di luar keanggotaan pengguna ditolak (activeTeam null), sama
- * seperti resolveActiveMembership untuk API; UI wajib meminta pengguna memilih
- * tim yang valid agar halaman dan API tidak berbeda pandangan.
+ * Working workspace context for a page (Server Component). The `pm_team` cookie
+ * selects the active team. Without the cookie, the first membership is used. A
+ * cookie pointing to a team outside the user's memberships is rejected
+ * (activeTeam null), the same as resolveActiveMembership for the API; the UI
+ * must ask the user to pick a valid team so the page and API do not disagree.
  */
 export async function getWorkspaceContext(userId: string): Promise<WorkspaceContext> {
   const [memberships, store] = await Promise.all([listMemberships(userId), cookies()]);
@@ -65,9 +65,9 @@ export async function getWorkspaceContext(userId: string): Promise<WorkspaceCont
 }
 
 /**
- * Keanggotaan aktif untuk API. Cookie `pm_team` yang menunjuk tim di luar
- * keanggotaan pengguna ditolak (null), bukan fallback ke tim lain.
- * Tanpa cookie, dipakai keanggotaan pertama.
+ * Active membership for the API. A `pm_team` cookie pointing to a team outside
+ * the user's memberships is rejected (null), not falling back to another team.
+ * Without the cookie, the first membership is used.
  */
 export async function resolveActiveMembership(
   userId: string,

@@ -10,7 +10,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Detail teknis hanya dikirim ke log server lewat digest; jangan tampilkan ke pengguna.
+    // Technical details are only sent to the server log via digest; never show them to users.
     console.error(
       JSON.stringify({
         timestamp: new Date().toISOString(),
@@ -22,17 +22,18 @@ export default function GlobalError({
   }, [error.digest]);
 
   return (
-    <main id="konten" className="page">
+    <main id="content" className="page">
       <header className="hero">
-        <p className="eyebrow">Terjadi kesalahan</p>
-        <h1>Ada yang tidak beres</h1>
+        <p className="eyebrow">An error occurred</p>
+        <h1>Something went wrong</h1>
         <p className="lead">
-          Maaf, halaman ini gagal dimuat. Silakan coba lagi; bila masih gagal, hubungi admin sistem.
+          Sorry, this page failed to load. Please try again; if it still fails, contact your system
+          administrator.
         </p>
       </header>
-      <div className="aksi">
-        <button type="button" className="tombol tombol-utama" onClick={reset}>
-          Coba lagi
+      <div className="actions">
+        <button type="button" className="button button-primary" onClick={reset}>
+          Try again
         </button>
       </div>
     </main>

@@ -1,23 +1,23 @@
 /**
- * Otorisasi berbasis tim (murni, tanpa I/O).
+ * Team-based authorization (pure, no I/O).
  *
- * Invarian isolasi data: setiap resource proyek/tugas dimiliki tepat satu tim
- * (langsung lewat `teamId` pada Project, atau turunan lewat relasi untuk Task,
- * ChecklistItem, dan Comment). Sebelum resource dipakai, server wajib:
- *   1. Memuat keanggotaan pengguna pada tim tersebut dari database.
- *   2. Memuat resource beserta `teamId` aslinya dari database (JANGAN memakai
- *      teamId yang dikirim klien sebagai sumber kebenaran).
- *   3. Memanggil `assertTeamAccess(membership, resource)` — atau
- *      `assertTeamRole` untuk aksi khusus admin.
+ * Data isolation invariant: every project/task resource is owned by exactly one
+ * team (directly via `teamId` on Project, or via relation traversal for Task,
+ * ChecklistItem, and Comment). Before a resource is used, the server must:
+ *   1. Load the user's membership in that team from the database.
+ *   2. Load the resource along with its actual `teamId` from the database (DO NOT
+ *      use a teamId sent by the client as the source of truth).
+ *   3. Call `assertTeamAccess(membership, resource)` — or
+ *      `assertTeamRole` for admin-only actions.
  *
- * Query Prisma untuk data proyek/tugas wajib memakai `resolveTeamScope` pada
- * klausa `where` (mis. `where: { ...scope, id: projectId }`) sehingga filter
- * teamId selalu ada, bukan hanya dilindungi UI.
+ * Prisma queries for project/task data must use `resolveTeamScope` in the
+ * `where` clause (e.g. `where: { ...scope, id: projectId }`) so the teamId
+ * filter is always present, not just protected by the UI.
  *
- * RELEASE GATE: tes unit di file ini hanya membuktikan kebijakan. Tes isolasi
- * API (request lintas tim harus 403/404) dan E2E UI (Playwright: pengguna tim A
- * tidak melihat/mengubah data tim B) wajib lulus sebelum rilis — syarat rilis
- * di PRD, dijadwalkan bersama halaman hari 2–3.
+ * RELEASE GATE: the unit tests in this file only prove the policy. API isolation
+ * tests (cross-team requests must return 403/404) and UI E2E tests (Playwright:
+ * team A users cannot see or change team B data) must pass before release — a
+ * release requirement in the PRD, scheduled with the page on days 2–3.
  */
 
 import type { TeamRole } from './teams';
@@ -30,7 +30,7 @@ export interface TeamMembership {
   readonly role: TeamRole;
 }
 
-/** Resource apa pun yang dapat dilacak ke satu tim. */
+/** Any resource that can be traced to a single team. */
 export interface TeamScopedResource {
   readonly teamId: string;
 }
@@ -43,7 +43,7 @@ export type TeamAction =
   | 'manage_members'
   | 'manage_team';
 
-/** Aksi yang hanya boleh dilakukan ADMIN pada tim yang sama. */
+/** Actions that only an ADMIN of the same team may perform. */
 export const ADMIN_ONLY_TEAM_ACTIONS: ReadonlySet<TeamAction> = new Set<TeamAction>([
   'invite_members',
   'manage_members',
@@ -53,7 +53,7 @@ export const ADMIN_ONLY_TEAM_ACTIONS: ReadonlySet<TeamAction> = new Set<TeamActi
 export class TeamAccessDeniedError extends Error {
   readonly code = 'TEAM_ACCESS_DENIED' as const;
 
-  constructor(message = 'Akses ditolak: resource berada di luar tim Anda.') {
+  constructor(message = 'Access denied: resource is outside your team.') {
     super(message);
     this.name = 'TeamAccessDeniedError';
   }
@@ -64,7 +64,7 @@ export class TeamRoleRequiredError extends Error {
   readonly action: TeamAction;
 
   constructor(action: TeamAction) {
-    super('Akses ditolak: aksi ini membutuhkan peran ADMIN pada tim tersebut.');
+    super('Access denied: this action requires the ADMIN role on that team.');
     this.name = 'TeamRoleRequiredError';
     this.action = action;
   }
@@ -78,8 +78,8 @@ export function canAccessTeamResource(
 }
 
 /**
- * Guard utama isolasi tim. Mengembalikan membership yang sudah terverifikasi,
- * atau melempar TeamAccessDeniedError (tanpa membocorkan apakah resource ada).
+ * Main team-isolation guard. Returns the verified membership, or throws
+ * TeamAccessDeniedError (without leaking whether the resource exists).
  */
 export function assertTeamAccess(
   membership: TeamMembership | null | undefined,
@@ -91,7 +91,7 @@ export function assertTeamAccess(
   return membership;
 }
 
-/** Pastikan resource memang milik tim yang sedang di-scope (mis. setelah findUnique). */
+/** Ensure the resource actually belongs to the currently scoped team (e.g. after findUnique). */
 export function assertResourceInTeam(resource: TeamScopedResource, teamId: string): void {
   if (resource.teamId !== teamId) {
     throw new TeamAccessDeniedError();
@@ -117,27 +117,27 @@ export function assertTeamRole(
 ): TeamMembership {
   const checked = assertTeamAccess(membership, resource);
   if (!allowedRoles.includes(checked.role)) {
-    throw new TeamAccessDeniedError('Akses ditolak: peran Anda tidak diizinkan untuk aksi ini.');
+    throw new TeamAccessDeniedError('Access denied: your role is not allowed to perform this action.');
   }
   return checked;
 }
 
-/** Hanya ADMIN tim yang sama yang boleh mengundang anggota. */
+/** Only an ADMIN of the same team may invite members. */
 export function assertCanInviteMember(
   membership: TeamMembership | null | undefined,
   teamId: string,
 ): TeamMembership {
   const checked = assertTeamAccess(membership, { teamId });
   if (checked.role !== 'ADMIN') {
-    throw new TeamAccessDeniedError('Akses ditolak: hanya admin tim yang dapat mengundang anggota.');
+    throw new TeamAccessDeniedError('Access denied: only team admins can invite members.');
   }
   return checked;
 }
 
 /**
- * Scope `where` untuk repository. `requestedTeamId` harus berasal dari route
- * atau resource yang sudah diverifikasi; fungsi ini menolak bila berbeda dari
- * tim keanggotaan pengguna.
+ * `where` scope for repositories. `requestedTeamId` must come from the route
+ * or an already verified resource; this function rejects when it differs from
+ * the user's membership team.
  */
 export function resolveTeamScope(
   membership: TeamMembership | null | undefined,

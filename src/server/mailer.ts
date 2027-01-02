@@ -5,15 +5,15 @@ import path from 'node:path';
 import nodemailer from 'nodemailer';
 
 /**
- * Pengiriman email transaksional (saat ini: atur ulang kata sandi).
+ * Transactional email delivery (currently: password reset).
  *
- * - Bila SMTP_HOST diatur, email dikirim lewat SMTP (kredensial dari env).
- * - Di pengembangan tanpa SMTP, email ditulis ke file JSON di .mail-outbox
- *   (mode 0600, gitignored) agar alur reset dapat diuji tanpa penyedia email.
- * - Di produksi tanpa SMTP, pengiriman gagal (tidak menulis token ke disk).
+ * - When SMTP_HOST is set, email is sent via SMTP (credentials from env).
+ * - In development without SMTP, email is written to a JSON file in .mail-outbox
+ *   (mode 0600, gitignored) so the reset flow can be tested without an email provider.
+ * - In production without SMTP, sending fails (does not write the token to disk).
  *
- * Token/URL reset tidak pernah dicetak ke log; pemanggil hanya mencatat
- * kegagalan pengiriman tanpa isi pesan.
+ * Reset tokens/URLs are never printed to logs; the caller only logs send
+ * failures without the message body.
  */
 
 export interface MailMessage {
@@ -73,7 +73,7 @@ function createOutboxMailer(): Mailer {
 function createDisabledMailer(): Mailer {
   return {
     async send() {
-      throw new Error('SMTP_HOST belum dikonfigurasi untuk pengiriman email di produksi.');
+      throw new Error('SMTP_HOST is not configured for email delivery in production.');
     },
   };
 }
@@ -105,27 +105,27 @@ export function buildPasswordResetMessage(to: string, resetUrl: string): MailMes
   const safeUrl = escapeHtml(resetUrl);
   return {
     to,
-    subject: 'Atur ulang kata sandi Project Manager',
+    subject: 'Reset your Project Manager password',
     text: [
-      'Halo,',
+      'Hello,',
       '',
-      'Kami menerima permintaan untuk mengatur ulang kata sandi akun Project Manager Anda.',
-      'Buka tautan berikut di browser untuk membuat kata sandi baru:',
+      'We received a request to reset the password for your Project Manager account.',
+      'Open the following link in your browser to create a new password:',
       '',
       resetUrl,
       '',
-      'Tautan ini berlaku 1 jam dan hanya dapat digunakan satu kali.',
-      'Jika Anda tidak meminta ini, abaikan email ini; kata sandi Anda tidak berubah.',
+      'This link is valid for 1 hour and can only be used once.',
+      'If you did not request this, ignore this email; your password will not change.',
       '',
-      'Salam,',
-      'Tim Project Manager',
+      'Regards,',
+      'Project Manager Team',
     ].join('\n'),
     html: [
-      '<p>Halo,</p>',
-      '<p>Kami menerima permintaan untuk mengatur ulang kata sandi akun Project Manager Anda.</p>',
-      `<p><a href="${safeUrl}">Atur ulang kata sandi</a></p>`,
-      '<p>Tautan ini berlaku 1 jam dan hanya dapat digunakan satu kali. Jika Anda tidak meminta ini, abaikan email ini; kata sandi Anda tidak berubah.</p>',
-      '<p>Salam,<br>Tim Project Manager</p>',
+      '<p>Hello,</p>',
+      '<p>We received a request to reset the password for your Project Manager account.</p>',
+      `<p><a href="${safeUrl}">Reset password</a></p>`,
+      '<p>This link is valid for 1 hour and can only be used once. If you did not request this, ignore this email; your password will not change.</p>',
+      '<p>Regards,<br>Project Manager Team</p>',
     ].join(''),
   };
 }
@@ -149,7 +149,7 @@ export interface TeamInvitationMessageInput {
 
 const ROLE_LABEL: Record<'ADMIN' | 'MEMBER', string> = {
   ADMIN: 'Admin',
-  MEMBER: 'Anggota',
+  MEMBER: 'Member',
 };
 
 export function buildTeamInvitationMessage(input: TeamInvitationMessageInput): MailMessage {
@@ -157,13 +157,13 @@ export function buildTeamInvitationMessage(input: TeamInvitationMessageInput): M
   const safeUrl = escapeHtml(input.inviteUrl);
   const safeTeam = escapeHtml(input.teamName);
   const safeInviter = escapeHtml(input.inviterName);
-  const expiry = new Intl.DateTimeFormat('id-ID', {
+  const expiry = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'Asia/Jakarta',
   }).format(input.expiresAt);
-  const subject = `Undangan bergabung dengan ${input.teamName} di Project Manager`.replace(
+  const subject = `Invitation to join ${input.teamName} on Project Manager`.replace(
     /[\r\n]+/g,
     ' ',
   );
@@ -172,26 +172,26 @@ export function buildTeamInvitationMessage(input: TeamInvitationMessageInput): M
     to: input.to,
     subject,
     text: [
-      'Halo,',
+      'Hello,',
       '',
-      `${input.inviterName} mengundang Anda bergabung dengan tim ${input.teamName} di Project Manager sebagai ${roleLabel}.`,
+      `${input.inviterName} invited you to join the ${input.teamName} team on Project Manager as ${roleLabel}.`,
       '',
-      'Buka tautan berikut di browser untuk menerima undangan:',
+      'Open the following link in your browser to accept the invitation:',
       '',
       input.inviteUrl,
       '',
-      `Undangan ini berlaku sampai ${expiry} dan hanya dapat digunakan satu kali.`,
-      'Jika Anda tidak merasa diundang, abaikan email ini.',
+      `This invitation is valid until ${expiry} and can only be used once.`,
+      'If you were not expecting this invitation, ignore this email.',
       '',
-      'Salam,',
-      'Tim Project Manager',
+      'Regards,',
+      'Project Manager Team',
     ].join('\n'),
     html: [
-      '<p>Halo,</p>',
-      `<p><strong>${safeInviter}</strong> mengundang Anda bergabung dengan tim <strong>${safeTeam}</strong> di Project Manager sebagai <strong>${roleLabel}</strong>.</p>`,
-      `<p><a href="${safeUrl}">Terima undangan</a></p>`,
-      `<p>Undangan ini berlaku sampai ${escapeHtml(expiry)} dan hanya dapat digunakan satu kali. Jika Anda tidak merasa diundang, abaikan email ini.</p>`,
-      '<p>Salam,<br>Tim Project Manager</p>',
+      '<p>Hello,</p>',
+      `<p><strong>${safeInviter}</strong> invited you to join the <strong>${safeTeam}</strong> team on Project Manager as <strong>${roleLabel}</strong>.</p>`,
+      `<p><a href="${safeUrl}">Accept invitation</a></p>`,
+      `<p>This invitation is valid until ${escapeHtml(expiry)} and can only be used once. If you were not expecting this invitation, ignore this email.</p>`,
+      '<p>Regards,<br>Project Manager Team</p>',
     ].join(''),
   };
 }

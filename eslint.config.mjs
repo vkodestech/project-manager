@@ -10,9 +10,11 @@ export default defineConfig([
     'out/**',
     'build/**',
     'coverage/**',
+    'playwright-report/**',
+    'test-results/**',
     'next-env.d.ts',
     'src/generated/**',
-    // Folder referensi desain, tidak dibangun dan tidak diimpor aplikasi.
-    'desain_sistem/**',
+    // Design reference folder, not built and not imported by the app.
+    'design_system/**',
   ]),
 ]);

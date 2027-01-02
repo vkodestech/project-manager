@@ -52,8 +52,8 @@ async function fetchItems(
 }
 
 /**
- * Kunci advisory transaksi per tugas agar tambah/hapus/urut ulang checklist
- * berjalan berurutan dan posisi tidak kembar. Dilepas otomatis saat commit.
+ * Per-task transaction advisory lock so checklist add/delete/reorder runs
+ * sequentially and positions do not collide. Released automatically on commit.
  */
 async function lockChecklist(tx: Prisma.TransactionClient, taskId: string): Promise<void> {
   const key = `checklist:${taskId}`;
@@ -64,12 +64,12 @@ export type ChecklistMutationResult =
   | { readonly ok: true; readonly data: ChecklistPayload }
   | { readonly ok: false; readonly code: 'NOT_FOUND' | 'ITEMS_MISMATCH' };
 
-/** Semua item checklist satu tugas, terurut position lalu id. */
+/** All checklist items for one task, ordered by position then id. */
 export async function listChecklistItems(taskId: string): Promise<ChecklistItemView[]> {
   return sortChecklistItems(await fetchItems(taskId));
 }
 
-/** Tambah item checklist di akhir daftar. */
+/** Add a checklist item at the end of the list. */
 export async function createChecklistItem(
   taskId: string,
   content: string,
@@ -95,7 +95,7 @@ export async function createChecklistItem(
   );
 }
 
-/** Ubah teks dan/atau status selesai satu item checklist milik tugas. */
+/** Update the text and/or done status of one checklist item belonging to a task. */
 export async function updateChecklistItem(
   taskId: string,
   itemId: string,
@@ -121,7 +121,7 @@ export async function updateChecklistItem(
   );
 }
 
-/** Hapus satu item checklist lalu rapatkan posisi item tersisa menjadi 0..n-1. */
+/** Delete one checklist item then compact the remaining item positions to 0..n-1. */
 export async function deleteChecklistItem(
   taskId: string,
   itemId: string,
@@ -156,9 +156,9 @@ export async function deleteChecklistItem(
 }
 
 /**
- * Terapkan urutan baru. `ids` harus permutasi persis dari item tugas saat ini;
- * bila tidak (mis. item berubah di tempat lain), kembalikan ITEMS_MISMATCH dan
- * klien memuat ulang daftar terbaru.
+ * Apply a new order. `ids` must be an exact permutation of the task's current
+ * items; otherwise (e.g. an item changed elsewhere), return ITEMS_MISMATCH and
+ * the client reloads the latest list.
  */
 export async function reorderChecklistItems(
   taskId: string,

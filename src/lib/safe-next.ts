@@ -1,8 +1,8 @@
 /**
- * Validasi tujuan pengalihan setelah masuk/daftar.
- * Hanya path internal (diawali satu `/`) yang diizinkan agar parameter `next`
- * tidak bisa dipakai untuk open redirect. Halaman masuk/daftar ditolak agar
- * tidak terjadi loop.
+ * Validate the redirect target after sign in/registration.
+ * Only internal paths (starting with a single `/`) are allowed so the `next`
+ * parameter cannot be used for open redirects. Sign-in/registration pages are
+ * rejected to avoid loops.
  */
 export function safeNextPath(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -13,7 +13,7 @@ export function safeNextPath(raw: unknown): string | null {
     const base = 'http://localhost';
     const url = new URL(value, base);
     if (url.origin !== base) return null;
-    if (url.pathname === '/masuk' || url.pathname === '/daftar') return null;
+    if (url.pathname === '/login' || url.pathname === '/register') return null;
     if (url.pathname.startsWith('/api/')) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
@@ -21,7 +21,7 @@ export function safeNextPath(raw: unknown): string | null {
   }
 }
 
-/** Ambil satu nilai string dari searchParams Next.js (bisa string atau string[]). */
+/** Take a single string value from Next.js searchParams (string or string[]). */
 export function firstParam(value: string | string[] | undefined): string | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return typeof value === 'string' ? value : null;

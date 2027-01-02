@@ -1,85 +1,85 @@
 'use client';
 
 import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
-import { Ikon } from './icons';
-import { kelas } from './format';
+import { Icon } from './icons';
+import { cn } from './format';
 
 type Props = {
-  readonly buka: boolean;
-  readonly tutup: () => void;
-  readonly judul: ReactNode;
-  readonly deskripsi?: ReactNode;
-  readonly kaki?: ReactNode;
-  readonly ukuran?: 'sm' | 'md' | 'lg';
-  readonly labelAtas?: string;
+  readonly open: boolean;
+  readonly close: () => void;
+  readonly title: ReactNode;
+  readonly description?: ReactNode;
+  readonly footer?: ReactNode;
+  readonly size?: 'sm' | 'md' | 'lg';
+  readonly topLabel?: string;
   readonly children: ReactNode;
 };
 
 /**
- * Dialog modal berbasis <dialog> native: fokus terperangkap, Escape menutup,
- * dan fokus dikembalikan ke elemen pemicu oleh browser setelah ditutup.
+ * Native <dialog>-based modal: focus is trapped, Escape closes it,
+ * and the browser returns focus to the trigger element after closing.
  */
 export function Dialog({
-  buka,
-  tutup,
-  judul,
-  deskripsi,
-  kaki,
-  ukuran = 'md',
-  labelAtas,
+  open,
+  close,
+  title,
+  description,
+  footer,
+  size = 'md',
+  topLabel,
   children,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  const idJudul = useId();
+  const titleId = useId();
   const idDesk = useId();
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (buka && !d.open) d.showModal();
-    else if (!buka && d.open) d.close();
-  }, [buka]);
+    if (open && !d.open) d.showModal();
+    else if (!open && d.open) d.close();
+  }, [open]);
 
   function onCancel(event: React.SyntheticEvent<HTMLDialogElement>) {
     event.preventDefault();
-    tutup();
+    close();
   }
 
   function onClickBackdrop(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) tutup();
+    if (event.target === event.currentTarget) close();
   }
 
   return (
     <dialog
       ref={ref}
-      className={kelas('dlg', 'dlg-modal', `dlg-${ukuran}`)}
-      aria-labelledby={idJudul}
-      aria-describedby={deskripsi ? idDesk : undefined}
+      className={cn('dlg', 'dialog-modal', `dlg-${size}`)}
+      aria-labelledby={titleId}
+      aria-describedby={description ? idDesk : undefined}
       onCancel={onCancel}
       onClick={onClickBackdrop}
       onClose={() => {
-        if (buka) tutup();
+        if (open) close();
       }}
     >
-      <div className="dlg-kartu">
-        <header className="dlg-kepala">
-          <div className="dlg-judul-bungkus">
-            {labelAtas ? <p className="eyebrow">{labelAtas}</p> : null}
-            <h2 id={idJudul} className="dlg-judul">
-              {judul}
+      <div className="dialog-card">
+        <header className="dialog-header">
+          <div className="dialog-title-wrap">
+            {topLabel ? <p className="eyebrow">{topLabel}</p> : null}
+            <h2 id={titleId} className="dialog-title">
+              {title}
             </h2>
-            {deskripsi ? (
-              <p id={idDesk} className="dlg-desk">
-                {deskripsi}
+            {description ? (
+              <p id={idDesk} className="dialog-description">
+                {description}
               </p>
             ) : null}
           </div>
-          <button type="button" className="ikon-btn dlg-tutup" onClick={tutup} aria-label="Tutup dialog">
-            <Ikon nama="x" ukuran={18} />
+          <button type="button" className="icon-button dialog-close" onClick={close} aria-label="Close dialog">
+            <Icon name="x" size={18} />
           </button>
         </header>
-        <div className="dlg-isi">{children}</div>
-        {kaki ? <footer className="dlg-kaki">{kaki}</footer> : null}
+        <div className="dialog-content">{children}</div>
+        {footer ? <footer className="dialog-footer">{footer}</footer> : null}
       </div>
     </dialog>
   );

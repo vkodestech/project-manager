@@ -1,13 +1,13 @@
 /**
- * Aturan domain komentar tugas (murni, tanpa I/O).
+ * Task comment domain rules (pure, no I/O).
  *
  * F8:
- * - Teks komentar wajib diisi, 1–2000 karakter (dipangkas spasi tepinya).
- * - Komentar diurutkan kronologis (createdAt menaik, id sebagai tie-breaker).
- * - Penulis dapat menghapus komentarnya sendiri; ADMIN dapat menghapus semua
- *   komentar di tim. Komentar tidak dapat diedit (MVP).
- * - Waktu ditampilkan dalam format id-ID, zona Asia/Jakarta:
- *   contoh "31 Des 2026, 14.05".
+ * - Comment text is required, 1–2000 characters (leading/trailing whitespace trimmed).
+ * - Comments are ordered chronologically (ascending createdAt, id as tie-breaker).
+ * - Authors can delete their own comments; ADMIN can delete any comment in
+ *   the team. Comments cannot be edited (MVP).
+ * - Times are displayed in English format, Asia/Jakarta time zone:
+ *   e.g. "31 Dec 2026, 14:05".
  */
 
 import type { TeamRole } from './authz';
@@ -44,22 +44,22 @@ export function validateCommentCreate(
   const fields: Record<string, string> = {};
   const raw = body.body;
   if (typeof raw !== 'string') {
-    fields.body = 'Teks komentar wajib diisi.';
+    fields.body = 'Comment text is required.';
     return { ok: false, fields };
   }
-  const teks = raw.trim();
-  if (teks.length === 0) {
-    fields.body = 'Teks komentar wajib diisi.';
+  const text = raw.trim();
+  if (text.length === 0) {
+    fields.body = 'Comment text is required.';
     return { ok: false, fields };
   }
-  if (teks.length > COMMENT_BODY_MAX) {
-    fields.body = `Teks komentar maksimal ${COMMENT_BODY_MAX} karakter.`;
+  if (text.length > COMMENT_BODY_MAX) {
+    fields.body = `Comment text must be at most ${COMMENT_BODY_MAX} characters.`;
     return { ok: false, fields };
   }
-  return { ok: true, value: { body: teks } };
+  return { ok: true, value: { body: text } };
 }
 
-/** ADMIN boleh menghapus komentar apa pun; MEMBER hanya miliknya sendiri. */
+/** ADMIN may delete any comment; MEMBER only their own. */
 export function canDeleteComment(
   comment: { readonly authorId: string },
   viewer: CommentViewer,
@@ -67,7 +67,7 @@ export function canDeleteComment(
   return viewer.role === 'ADMIN' || comment.authorId === viewer.userId;
 }
 
-/** Urutan kronologis deterministik: createdAt menaik lalu id. */
+/** Deterministic chronological order: ascending createdAt then id. */
 export function sortComments<T extends { readonly id: string; readonly createdAt: string }>(
   comments: readonly T[],
 ): T[] {
@@ -78,7 +78,7 @@ export function sortComments<T extends { readonly id: string; readonly createdAt
   });
 }
 
-const COMMENT_TIME_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+const COMMENT_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -88,9 +88,9 @@ const COMMENT_TIME_FORMATTER = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'Asia/Jakarta',
 });
 
-/** Format waktu komentar id-ID, mis. "31 Des 2026, 14.05". */
+/** Format comment time in English, e.g. "31 Dec 2026, 14:05". */
 export function formatCommentTime(iso: string): string {
-  const tanggal = new Date(iso);
-  if (Number.isNaN(tanggal.getTime())) return '-';
-  return COMMENT_TIME_FORMATTER.format(tanggal);
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '-';
+  return COMMENT_TIME_FORMATTER.format(date);
 }

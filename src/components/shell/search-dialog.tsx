@@ -2,165 +2,165 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ikon, type NamaIkon } from './icons';
-import { kelas } from './format';
+import { Icon, type IconName } from './icons';
+import { cn } from './format';
 
-export interface ItemCari {
+export interface SearchItem {
   readonly id: string;
-  readonly judul: string;
+  readonly title: string;
   readonly sub: string;
   readonly href: string;
-  readonly grup: 'Halaman' | 'Proyek';
-  readonly ikon: NamaIkon;
+  readonly group: 'Pages' | 'Projects';
+  readonly icon: IconName;
 }
 
 interface Props {
-  readonly buka: boolean;
-  readonly tutup: () => void;
-  readonly items: readonly ItemCari[];
+  readonly open: boolean;
+  readonly close: () => void;
+  readonly items: readonly SearchItem[];
 }
 
-/** Dialog pencarian: combobox + listbox, Ctrl+K / '/', panah, Enter, Escape. */
-export function SearchDialog({ buka, tutup, items }: Props) {
+/** Search dialog: combobox + listbox, Ctrl+K / '/', arrows, Enter, Escape. */
+export function SearchDialog({ open, close, items }: Props) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [kueri, aturKueri] = useState('');
-  const [aktif, aturAktif] = useState(0);
-  const idDasar = useId();
-  const idHasil = `${idDasar}-hasil`;
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const baseId = useId();
+  const resultId = `${baseId}-results`;
 
-  const hasil = useMemo(() => {
-    const q = kueri.trim().toLowerCase();
-    const cocok = q
+  const result = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matches = q
       ? items.filter(
           (item) =>
-            item.judul.toLowerCase().includes(q) ||
+            item.title.toLowerCase().includes(q) ||
             item.sub.toLowerCase().includes(q) ||
-            item.grup.toLowerCase().includes(q),
+            item.group.toLowerCase().includes(q),
         )
       : items;
-    return cocok.slice(0, 20);
-  }, [items, kueri]);
+    return matches.slice(0, 20);
+  }, [items, query]);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (buka && !d.open) {
-      aturKueri('');
-      aturAktif(0);
+    if (open && !d.open) {
+      setQuery('');
+      setActive(0);
       d.showModal();
       requestAnimationFrame(() => inputRef.current?.focus());
-    } else if (!buka && d.open) {
+    } else if (!open && d.open) {
       d.close();
     }
-  }, [buka]);
+  }, [open]);
 
-  const aktifAman = hasil.length === 0 ? -1 : Math.min(Math.max(aktif, 0), hasil.length - 1);
+  const safeActive = result.length === 0 ? -1 : Math.min(Math.max(active, 0), result.length - 1);
 
-  function pilih(item: ItemCari | undefined) {
+  function select(item: SearchItem | undefined) {
     if (!item) return;
-    tutup();
+    close();
     router.push(item.href);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      if (hasil.length > 0) aturAktif((i) => (i + 1) % hasil.length);
+      if (result.length > 0) setActive((i) => (i + 1) % result.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      if (hasil.length > 0) aturAktif((i) => (i - 1 + hasil.length) % hasil.length);
+      if (result.length > 0) setActive((i) => (i - 1 + result.length) % result.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      pilih(hasil[aktifAman]);
+      select(result[safeActive]);
     }
   }
 
   function onBackdrop(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) tutup();
+    if (event.target === event.currentTarget) close();
   }
 
-  const idAktif = aktifAman >= 0 && hasil[aktifAman] ? `${idDasar}-opsi-${hasil[aktifAman].id}` : undefined;
-  const grupUrut: Array<ItemCari['grup']> = ['Halaman', 'Proyek'];
+  const activeId = safeActive >= 0 && result[safeActive] ? `${baseId}-option-${result[safeActive].id}` : undefined;
+  const groupOrder: Array<SearchItem['group']> = ['Pages', 'Projects'];
 
   return (
     <dialog
       ref={ref}
-      className="dlg dlg-modal dlg-lg cari-dlg"
-      aria-label="Pencarian"
+      className="dlg dialog-modal dialog-lg search-dialog"
+      aria-label="Search"
       onCancel={(event) => {
         event.preventDefault();
-        tutup();
+        close();
       }}
       onClick={onBackdrop}
       onClose={() => {
-        if (buka) tutup();
+        if (open) close();
       }}
     >
-      <div className="dlg-kartu cari-kartu">
-        <div className="cari-kepala">
-          <Ikon nama="search" ukuran={18} />
+      <div className="dialog-card search-card">
+        <div className="search-header">
+          <Icon name="search" size={18} />
           <input
             ref={inputRef}
             type="text"
-            className="cari-input"
+            className="search-input"
             role="combobox"
-            aria-label="Cari proyek atau halaman"
+            aria-label="Search projects or pages"
             aria-expanded="true"
-            aria-controls={idHasil}
+            aria-controls={resultId}
             aria-autocomplete="list"
-            aria-activedescendant={idAktif}
-            placeholder="Cari proyek atau halaman…"
+            aria-activedescendant={activeId}
+            placeholder="Search projects or pages..."
             autoComplete="off"
             spellCheck={false}
-            value={kueri}
+            value={query}
             onChange={(event) => {
-              aturKueri(event.target.value);
-              aturAktif(0);
+              setQuery(event.target.value);
+              setActive(0);
             }}
             onKeyDown={onKeyDown}
           />
-          <button type="button" className="ikon-btn kecil" onClick={tutup} aria-label="Tutup pencarian">
-            <Ikon nama="x" ukuran={16} />
+          <button type="button" className="icon-button small" onClick={close} aria-label="Close search">
+            <Icon name="x" size={16} />
           </button>
         </div>
 
-        <div className="cari-isi">
-          {hasil.length === 0 ? (
-            <p className="cari-kosong" role="status">
-              Tidak ada hasil untuk &ldquo;{kueri.trim()}&rdquo;. Coba kata kunci lain.
+        <div className="search-content">
+          {result.length === 0 ? (
+            <p className="search-empty" role="status">
+              No results for &ldquo;{query.trim()}&rdquo;. Try another keyword.
             </p>
           ) : (
-            <ul id={idHasil} role="listbox" aria-label="Hasil pencarian" className="cari-daftar">
-              {grupUrut.map((grup) => {
-                const anggota = hasil.filter((item) => item.grup === grup);
-                if (anggota.length === 0) return null;
+            <ul id={resultId} role="listbox" aria-label="Search results" className="search-list">
+              {groupOrder.map((group) => {
+                const members = result.filter((item) => item.group === group);
+                if (members.length === 0) return null;
                 return (
-                  <li key={grup} role="presentation">
-                    <p className="cari-grup">{grup}</p>
-                    <ul role="group" aria-label={grup}>
-                      {anggota.map((item) => {
-                        const indeks = hasil.findIndex((h) => h.id === item.id);
-                        const terpilih = indeks === aktifAman;
+                  <li key={group} role="presentation">
+                    <p className="search-group">{group}</p>
+                    <ul role="group" aria-label={group}>
+                      {members.map((item) => {
+                        const index = result.findIndex((h) => h.id === item.id);
+                        const selected = index === safeActive;
                         return (
                           <li
                             key={item.id}
-                            id={`${idDasar}-opsi-${item.id}`}
+                            id={`${baseId}-option-${item.id}`}
                             role="option"
-                            aria-selected={terpilih}
-                            className={kelas('cari-opsi', terpilih && 'aktif')}
-                            onMouseEnter={() => aturAktif(indeks)}
+                            aria-selected={selected}
+                            className={cn('search-option', selected && 'active')}
+                            onMouseEnter={() => setActive(index)}
                             onMouseDown={(event) => {
                               event.preventDefault();
-                              pilih(item);
+                              select(item);
                             }}
                           >
-                            <span className="cari-opsi-ikon" aria-hidden="true">
-                              <Ikon nama={item.ikon} ukuran={17} />
+                            <span className="search-option-icon" aria-hidden="true">
+                              <Icon name={item.icon} size={17} />
                             </span>
-                            <span className="cari-opsi-teks">
-                              <strong>{item.judul}</strong>
+                            <span className="search-option-text">
+                              <strong>{item.title}</strong>
                               <span>{item.sub}</span>
                             </span>
                           </li>
@@ -174,16 +174,16 @@ export function SearchDialog({ buka, tutup, items }: Props) {
           )}
         </div>
 
-        <p className="cari-kaki">
+        <p className="search-footer">
           <span>
             <kbd className="kbd">↑</kbd>
-            <kbd className="kbd">↓</kbd> memilih
+            <kbd className="kbd">↓</kbd> select
           </span>
           <span>
-            <kbd className="kbd">Enter</kbd> membuka
+            <kbd className="kbd">Enter</kbd> open
           </span>
           <span>
-            <kbd className="kbd">Esc</kbd> menutup
+            <kbd className="kbd">Esc</kbd> close
           </span>
         </p>
       </div>

@@ -1,5 +1,5 @@
 [Unit]
-Description=Jadwal backup harian Project Manager (02.00 UTC / 09.00 WIB)
+Description=Daily backup schedule for Project Manager (02:00 UTC / 09:00 WIB)
 
 [Timer]
 OnCalendar=*-*-* 02:00:00 UTC

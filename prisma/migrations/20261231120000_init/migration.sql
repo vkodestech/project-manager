@@ -238,33 +238,33 @@ ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId"
 ALTER TABLE "PasswordResetToken" ADD CONSTRAINT "PasswordResetToken_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- =============================================================================
--- Constraint tambahan yang tidak dapat diekspresikan di schema.prisma.
--- Ditambahkan manual setelah `prisma migrate diff`; pertahankan saat membuat
--- migration berikutnya.
+-- Additional constraints that cannot be expressed in schema.prisma.
+-- Added manually after `prisma migrate diff`; preserve when creating
+-- the next migration.
 -- =============================================================================
 
--- Nama proyek unik per tim secara case-insensitive (trim + case-fold di aplikasi).
+-- Project names are unique per team case-insensitively (trim + case-fold in the app).
 CREATE UNIQUE INDEX "Project_team_name_lower_key"
   ON "Project" ("teamId", lower(btrim("name")));
 
--- Email selalu huruf kecil (aplikasi menormalkan di boundary, DB menjaga).
+-- Emails are always lowercase (the app normalizes at the boundary, the DB enforces).
 ALTER TABLE "User"
   ADD CONSTRAINT "User_email_lowercase_check" CHECK ("email" = lower("email"));
 
 ALTER TABLE "TeamInvitation"
   ADD CONSTRAINT "TeamInvitation_email_lowercase_check" CHECK ("email" = lower("email"));
 
--- Slug tim huruf kecil dan hanya huruf/angka/tanda hubung.
+-- Team slug is lowercase and only contains letters/digits/hyphens.
 ALTER TABLE "Team"
   ADD CONSTRAINT "Team_slug_format_check" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$');
 
--- Hanya satu undangan aktif (belum diterima & belum di-revoke) per email per tim.
--- Undangan kedaluwarsa tetap menempati slot ini sampai di-revoke oleh service.
+-- Only one active invitation (not yet accepted & not yet revoked) per email per team.
+-- Expired invitations still occupy this slot until revoked by the service.
 CREATE UNIQUE INDEX "TeamInvitation_active_team_email_key"
   ON "TeamInvitation" ("teamId", "email")
   WHERE "acceptedAt" IS NULL AND "revokedAt" IS NULL;
 
--- Token hanya boleh disimpan sebagai hash SHA-256 hex (64 karakter).
+-- Tokens may only be stored as SHA-256 hex hashes (64 characters).
 ALTER TABLE "TeamInvitation"
   ADD CONSTRAINT "TeamInvitation_tokenHash_format_check" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
 
@@ -274,7 +274,7 @@ ALTER TABLE "PasswordResetToken"
 ALTER TABLE "Session"
   ADD CONSTRAINT "Session_tokenHash_format_check" CHECK ("tokenHash" ~ '^[0-9a-f]{64}$');
 
--- Urutan Board/checklist tidak boleh negatif.
+-- Board/checklist order must not be negative.
 ALTER TABLE "Task"
   ADD CONSTRAINT "Task_position_nonnegative_check" CHECK ("position" >= 0);
 

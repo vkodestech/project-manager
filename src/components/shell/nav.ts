@@ -1,42 +1,43 @@
-import type { NamaIkon } from './icons';
+import type { IconName } from './icons';
 
 export interface ItemNav {
   readonly href: string;
   readonly label: string;
-  readonly ikon: NamaIkon;
+  readonly icon: IconName;
 }
 
-/** Navigasi utama (rail kiri & drawer ponsel). */
-export const NAV_UTAMA: readonly ItemNav[] = [
-  { href: '/proyek', label: 'Proyek', ikon: 'proyek' },
-  { href: '/board', label: 'Board', ikon: 'papan' },
-  { href: '/anggota', label: 'Anggota', ikon: 'users' },
+/** Main navigation (left rail & mobile drawer). */
+export const MAIN_NAV: readonly ItemNav[] = [
+  { href: '/projects', label: 'Projects', icon: 'project' },
+  { href: '/board', label: 'Board', icon: 'board' },
+  { href: '/members', label: 'Members', icon: 'users' },
+  { href: '/workspace', label: 'Workspace settings', icon: 'settings' },
 ];
 
-/** Item dock bawah (khusus ≤760px): Menu membuka drawer, bukan tautan. */
-export const DOCK_UTAMA: readonly ItemNav[] = [
-  { href: '/proyek', label: 'Proyek', ikon: 'proyek' },
-  { href: '/board', label: 'Board', ikon: 'papan' },
-  { href: '/anggota', label: 'Anggota', ikon: 'users' },
+/** Bottom dock items (≤760px only): Menu opens the drawer, not a link. */
+export const MAIN_DOCK: readonly ItemNav[] = [
+  { href: '/projects', label: 'Projects', icon: 'project' },
+  { href: '/board', label: 'Board', icon: 'board' },
+  { href: '/members', label: 'Members', icon: 'users' },
 ];
 
-/** Apakah `href` cocok dengan pathname (tepat atau prefiks segmen). */
-export function cocokRute(pathname: string, href: string): boolean {
+/** Whether `href` matches the pathname (exact or segment prefix). */
+export function matchesRoute(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
- * Item aktif = prefiks terpanjang yang cocok, sehingga /proyek/abc
- * menyorot "Proyek" dan bukan menu lain. Mengembalikan null bila tidak ada.
+ * Active item = longest matching prefix, so /projects/abc
+ * highlights "Projects" and not another item. Returns null when none match.
  */
-export function aktifDi<T extends { readonly href: string }>(
+export function activeAt<T extends { readonly href: string }>(
   pathname: string,
   items: readonly T[],
 ): T | null {
-  let terbaik: T | null = null;
+  let best: T | null = null;
   for (const item of items) {
-    if (!cocokRute(pathname, item.href)) continue;
-    if (!terbaik || item.href.length > terbaik.href.length) terbaik = item;
+    if (!matchesRoute(pathname, item.href)) continue;
+    if (!best || item.href.length > best.href.length) best = item;
   }
-  return terbaik;
+  return best;
 }

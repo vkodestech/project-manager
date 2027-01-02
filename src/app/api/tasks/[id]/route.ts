@@ -1,6 +1,8 @@
 import { validateTaskUpdate } from '@/domain/tasks';
 import { requireApiTeam } from '@/server/api-auth';
-import { isSameOriginRequest, jsonError, jsonOk, readJsonBody, rejectCsrf, withApi } from '@/server/http';
+import { isSameOriginRequest, jsonError, jsonOk, rejectCsrf, withApi } from '@/server/http';
+import { readTaskBody, taskFileError } from '@/server/task-body';
+import { TASK_FILE_LIMIT_MESSAGE } from '@/domain/task-file';
 import { deleteTask, getTaskAccess, updateTask } from '@/server/tasks';
 
 export const runtime = 'nodejs';
@@ -9,9 +11,9 @@ interface RouteContext {
   readonly params: Promise<{ id: string }>;
 }
 
-const ASSIGNEE_MESSAGE = 'Penanggung jawab harus anggota tim ini.';
+const ASSIGNEE_MESSAGE = 'The assignee must be a member of this team.';
 
-/** PATCH /api/tasks/[id] — ubah detail tugas (judul, deskripsi, prioritas, assignee, tenggat). */
+/** PATCH /api/tasks/[id] — update task details (title, description, priority, assignee, due date). */
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
@@ -20,17 +22,17 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
 
     const { id } = await context.params;
     const access = await getTaskAccess(id, auth.user.id, auth.teamId);
-    if (!access) return jsonError(404, 'NOT_FOUND', 'Tugas tidak ditemukan.');
+    if (!access) return jsonError(404, 'NOT_FOUND', 'Task not found.');
     if (access.task.project.archivedAt !== null) {
-      return jsonError(409, 'PROJECT_ARCHIVED', 'Proyek diarsipkan dan hanya dapat dibaca.');
+      return jsonError(409, 'PROJECT_ARCHIVED', 'The project is archived and read-only.');
     }
 
-    const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    const input = await readTaskBody(request);
+    if (!input.ok) return input.response;
 
-    const parsed = validateTaskUpdate(body);
+    const parsed = validateTaskUpdate(input.body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data tugas Anda.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Check your task data again.', {
         fields: parsed.fields,
       });
     }
@@ -39,20 +41,22 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       id,
       { id: access.task.project.id, teamId: access.task.project.teamId },
       parsed.value,
+      input.files,
     );
     if (!result.ok) {
+      if (result.code === 'FILE_LIMIT') return taskFileError(TASK_FILE_LIMIT_MESSAGE);
       if (result.code === 'ASSIGNEE_NOT_MEMBER') {
-        return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data tugas Anda.', {
+        return jsonError(422, 'VALIDATION_ERROR', 'Check your task data again.', {
           fields: { assigneeId: ASSIGNEE_MESSAGE },
         });
       }
-      return jsonError(404, 'NOT_FOUND', 'Tugas tidak ditemukan.');
+      return jsonError(404, 'NOT_FOUND', 'Task not found.');
     }
     return jsonOk({ task: result.task });
   });
 }
 
-/** DELETE /api/tasks/[id] — hapus tugas beserta checklist & komentarnya. */
+/** DELETE /api/tasks/[id] — delete a task along with its checklist, comments, and attachments. */
 export async function DELETE(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
@@ -61,16 +65,16 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
 
     const { id } = await context.params;
     const access = await getTaskAccess(id, auth.user.id, auth.teamId);
-    if (!access) return jsonError(404, 'NOT_FOUND', 'Tugas tidak ditemukan.');
+    if (!access) return jsonError(404, 'NOT_FOUND', 'Task not found.');
     if (access.task.project.archivedAt !== null) {
-      return jsonError(409, 'PROJECT_ARCHIVED', 'Proyek diarsipkan dan hanya dapat dibaca.');
+      return jsonError(409, 'PROJECT_ARCHIVED', 'The project is archived and read-only.');
     }
 
     const result = await deleteTask(id, {
       id: access.task.project.id,
       teamId: access.task.project.teamId,
     });
-    if (!result.ok) return jsonError(404, 'NOT_FOUND', 'Tugas tidak ditemukan.');
+    if (!result.ok) return jsonError(404, 'NOT_FOUND', 'Task not found.');
     return jsonOk({ ok: true, id: result.id });
   });
 }

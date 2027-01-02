@@ -32,17 +32,17 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError(
         429,
         'RATE_LIMITED',
-        'Terlalu banyak percobaan pendaftaran. Silakan coba lagi nanti.',
+        'Too many registration attempts. Please try again later.',
         { headers: { 'Retry-After': String(limit.retryAfterSeconds) } },
       );
     }
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     const parsed = validateRegistration(body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data pendaftaran Anda.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Please check your registration details.', {
         fields: parsed.fields,
       });
     }
@@ -58,8 +58,8 @@ export async function POST(request: Request): Promise<Response> {
     } catch (error) {
       if (errorCodeOf(error) === 'P2002') {
         logEvent('info', 'auth.register.email_taken', { requestId });
-        return jsonError(409, 'EMAIL_TAKEN', 'Email sudah terdaftar. Silakan masuk.', {
-          fields: { email: 'Email sudah terdaftar.' },
+        return jsonError(409, 'EMAIL_TAKEN', 'Email is already registered. Please sign in.', {
+          fields: { email: 'Email is already registered.' },
         });
       }
       throw error;
@@ -76,7 +76,7 @@ export async function POST(request: Request): Promise<Response> {
         errorName: errorNameOf(error),
         errorCode: errorCodeOf(error),
       });
-      return jsonError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan pada server. Silakan coba lagi.');
+      return jsonError(500, 'INTERNAL_ERROR', 'An error occurred on the server. Please try again.');
     }
   });
 }

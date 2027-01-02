@@ -7,6 +7,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  // Allow dev access from LAN IPs so dev assets & HMR are not blocked
+  // (without this the login form is not hydrated when opened from another device).
+  allowedDevOrigins: ['192.168.1.180', '127.0.0.1'],
   turbopack: { root },
   async headers() {
     return [

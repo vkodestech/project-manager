@@ -5,10 +5,10 @@ import { inviteTeamMember, listTeamInvitations } from '@/server/team-invitations
 
 export const runtime = 'nodejs';
 
-const ADMIN_VIEW_MESSAGE = 'Hanya admin tim yang dapat melihat undangan.';
-const ADMIN_INVITE_MESSAGE = 'Hanya admin tim yang dapat mengundang anggota.';
+const ADMIN_VIEW_MESSAGE = 'Only team admins can view invitations.';
+const ADMIN_INVITE_MESSAGE = 'Only team admins can invite members.';
 
-/** GET /api/teams/invitations — daftar undangan aktif/kedaluwarsa tim aktif (khusus ADMIN). */
+/** GET /api/teams/invitations — active/expired invitations for the active team (ADMIN only). */
 export async function GET(request: Request): Promise<Response> {
   return withApi(request, async () => {
     const auth = await requireApiTeam();
@@ -20,7 +20,7 @@ export async function GET(request: Request): Promise<Response> {
   });
 }
 
-/** POST /api/teams/invitations — buat undangan baru + kirim email (khusus ADMIN). */
+/** POST /api/teams/invitations — create a new invitation + send email (ADMIN only). */
 export async function POST(request: Request): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
@@ -29,11 +29,11 @@ export async function POST(request: Request): Promise<Response> {
     if (auth.role !== 'ADMIN') return jsonError(403, 'FORBIDDEN', ADMIN_INVITE_MESSAGE);
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     const parsed = validateInvitationCreate(body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data undangan.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Check the invitation data again.', {
         fields: parsed.fields,
       });
     }

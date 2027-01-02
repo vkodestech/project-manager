@@ -1,10 +1,10 @@
 /**
- * Aturan autentikasi (murni, tanpa I/O).
+ * Authentication rules (pure, no I/O).
  *
- * - Email dinormalkan lewat normalizeEmail (trim + lowercase).
- * - Kata sandi minimal 8 karakter; pesan galat menyebut batas minimum.
- * - Sesi berlaku SESSION_TTL_DAYS hari; token reset berlaku 1 jam dan sekali pakai.
- * - Batas rate limit mengikuti PRD F1/F2.
+ * - Emails are normalized by normalizeEmail (trim + lowercase).
+ * - Passwords must be at least 8 characters; error messages state the minimum.
+ * - Sessions are valid for SESSION_TTL_DAYS days; reset tokens are valid for 1 hour and single-use.
+ * - Rate limits follow PRD F1/F2.
  */
 
 import { createHash } from 'node:crypto';
@@ -29,9 +29,9 @@ export const REGISTER_WINDOW_MS = 60 * 60 * 1000;
 export const RESET_MAX_ATTEMPTS = 3;
 export const RESET_WINDOW_MS = 60 * 60 * 1000;
 
-/** Token sesi = 32 byte acak dalam base64url (43 karakter). */
+/** Session token = 32 random bytes in base64url (43 characters). */
 const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-/** Token reset dikirim lewat tautan; terima base64url 32–64 byte. */
+/** Reset token is sent via link; accept base64url 32–128 characters. */
 const RESET_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 export { EMAIL_MAX_LENGTH };
@@ -59,24 +59,24 @@ export class AuthValidationError extends Error {
 
 export function validateName(raw: unknown): string {
   if (typeof raw !== 'string' || raw.trim().length === 0) {
-    throw new AuthValidationError('name', 'Nama wajib diisi.');
+    throw new AuthValidationError('name', 'Name is required.');
   }
   const name = raw.trim();
   if (name.length > NAME_MAX_LENGTH) {
-    throw new AuthValidationError('name', `Nama maksimal ${NAME_MAX_LENGTH} karakter.`);
+    throw new AuthValidationError('name', `Name must be at most ${NAME_MAX_LENGTH} characters.`);
   }
   return name;
 }
 
 export function validateEmail(raw: unknown): string {
   if (typeof raw !== 'string') {
-    throw new AuthValidationError('email', 'Format email tidak valid.');
+    throw new AuthValidationError('email', 'Invalid email format.');
   }
   try {
     return normalizeEmail(raw);
   } catch (error) {
     if (error instanceof InvalidEmailError) {
-      throw new AuthValidationError('email', 'Format email tidak valid.');
+      throw new AuthValidationError('email', 'Invalid email format.');
     }
     throw error;
   }
@@ -86,13 +86,13 @@ export function validatePassword(raw: unknown): string {
   if (typeof raw !== 'string' || raw.length < PASSWORD_MIN_LENGTH) {
     throw new AuthValidationError(
       'password',
-      `Kata sandi minimal ${PASSWORD_MIN_LENGTH} karakter.`,
+      `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
     );
   }
   if (raw.length > PASSWORD_MAX_LENGTH) {
     throw new AuthValidationError(
       'password',
-      `Kata sandi maksimal ${PASSWORD_MAX_LENGTH} karakter.`,
+      `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
     );
   }
   return raw;
@@ -158,9 +158,9 @@ export function validateLogin(input: Record<string, unknown>): ValidationResult<
     else throw error;
   }
   if (typeof input.password !== 'string' || input.password.length === 0) {
-    fields.password = 'Kata sandi wajib diisi.';
+    fields.password = 'Password is required.';
   } else if (input.password.length > PASSWORD_MAX_LENGTH) {
-    fields.password = `Kata sandi maksimal ${PASSWORD_MAX_LENGTH} karakter.`;
+    fields.password = `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;
   } else {
     password = input.password;
   }
@@ -182,7 +182,7 @@ export function validateResetPassword(
   let password = '';
 
   if (typeof input.token !== 'string' || !isValidResetTokenFormat(input.token)) {
-    fields.token = 'Tautan atur ulang kata sandi tidak valid atau sudah kedaluwarsa.';
+    fields.token = 'The password reset link is invalid or has expired.';
   } else {
     token = input.token;
   }
@@ -206,9 +206,9 @@ export function createPasswordResetExpiry(now: Date): Date {
 }
 
 /**
- * Normalisasi login/daftar: email dinormalkan, tetapi bila format salah
- * tetap kembalikan string kosong alih-alih melempar agar pemanggil (login)
- * dapat membalas dengan pesan kredensial generik tanpa membocorkan validasi.
+ * Login/register normalization: email is normalized, but if the format is
+ * invalid return null instead of throwing so the caller (login) can reply
+ * with a generic credentials message without leaking validation details.
  */
 export function normalizeLoginEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -234,20 +234,20 @@ export function isResetTokenUsable(
 }
 
 /**
- * Tautan reset memakai fragmen URL (#token=...) agar token tidak ikut terkirim
- * ke server dalam URL (dan tidak muncul di log akses/proxy). Token baru dikirim
- * ke API lewat body POST setelah halaman dibuka di browser.
+ * Reset links use the URL fragment (#token=...) so the token is not sent to
+ * the server in the URL (and does not appear in access/proxy logs). The token
+ * is sent to the API in the POST body only after the page opens in the browser.
  */
 export function buildResetUrl(appUrl: string, token: string): string {
   const base = appUrl.replace(/\/+$/, '');
-  return `${base}/atur-ulang-kata-sandi#token=${encodeURIComponent(token)}`;
+  return `${base}/reset-password#token=${encodeURIComponent(token)}`;
 }
 
-/** Pesan generik yang sama untuk email terdaftar maupun tidak (anti-enumerasi). */
+/** Same generic message whether the email is registered or not (anti-enumeration). */
 export const RESET_REQUEST_MESSAGE =
-  'Jika email tersebut terdaftar, kami sudah mengirim tautan atur ulang kata sandi. Periksa kotak masuk Anda.';
+  'If that email is registered, we have sent a password reset link. Check your inbox.';
 
-/** Kunci bucket rate limit: SHA-256 hex, sehingga email/IP mentah tidak disimpan. */
+/** Rate limit bucket key: SHA-256 hex, so raw email/IP are not stored. */
 export function rateLimitBucketKey(scope: string, ...parts: string[]): string {
   return createHash('sha256').update([scope, ...parts].join(':'), 'utf8').digest('hex');
 }

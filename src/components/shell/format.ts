@@ -1,14 +1,14 @@
-/** Utilitas tampilan kecil (tanpa I/O). */
+/** Small display utilities (no I/O). */
 
-export function kelas(...bagian: Array<string | false | null | undefined>): string {
-  return bagian.filter(Boolean).join(' ');
+export function cn(...parts: Array<string | false | null | undefined>): string {
+  return parts.filter(Boolean).join(' ');
 }
 
-export function initials(nama: string): string {
-  const bersih = nama.replace(/[^A-Za-zÀ-ÿ\s]/g, '');
-  const kata = bersih.split(/\s+/).filter(Boolean);
-  if (kata.length === 0) return '?';
-  return kata
+export function initials(name: string): string {
+  const cleaned = name.replace(/[^A-Za-zÀ-ÿ\s]/g, '');
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  return words
     .slice(0, 2)
     .map((k) => k[0]?.toUpperCase() ?? '')
     .join('');

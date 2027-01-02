@@ -1,9 +1,9 @@
 import 'server-only';
 
 /**
- * Log terstruktur JSON untuk request/error server.
- * Jangan pernah mengirim kata sandi, token, cookie, email, IP, atau nama ke
- * fungsi ini. Kunci yang tampak sensitif disaring sebagai pengaman tambahan.
+ * Structured JSON logs for server requests/errors.
+ * Never pass passwords, tokens, cookies, emails, IPs, or names to this
+ * function. Keys that look sensitive are filtered out as an extra safeguard.
  */
 
 type LogLevel = 'info' | 'warn' | 'error';
@@ -17,11 +17,11 @@ function sanitize(fields: Record<string, unknown>): Record<string, unknown> {
     if (SENSITIVE_KEY_PATTERN.test(key)) continue;
     if (value === undefined) continue;
     if (typeof value === 'string') {
-      safe[key] = value.length > MAX_VALUE_LENGTH ? `${value.slice(0, MAX_VALUE_LENGTH)}…` : value;
+      safe[key] = value.length > MAX_VALUE_LENGTH ? `${value.slice(0, MAX_VALUE_LENGTH)}...` : value;
     } else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
       safe[key] = value;
     } else {
-      safe[key] = '[objek]';
+      safe[key] = '[object]';
     }
   }
   return safe;

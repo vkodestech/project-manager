@@ -3,172 +3,181 @@
 [![CI](https://github.com/vkodestech/project-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/vkodestech/project-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 
-Aplikasi web manajemen proyek **multi-tim**: kelola proyek, Board 4 kolom, checklist, komentar, undangan anggota lewat email, dan isolasi data antar-tim. Dibangun dengan Next.js 16 App Router, React 19, TypeScript strict, PostgreSQL 16, dan Prisma 7.
+A **multi-team** project management web application: manage projects, a 4-column Board, checklists, comments, member invitations via email, and data isolation between teams. Built with Next.js 16 App Router, React 19, strict TypeScript, PostgreSQL 16, and Prisma 7.
 
-- Panduan operasi & rilis: [`docs/OPERASI.md`](docs/OPERASI.md)
-- Produk: [`PRD Aplikasi Project Manager.md`](PRD%20Aplikasi%20Project%20Manager.md)
-- Lisensi: [`LICENSE.md`](LICENSE.md) (MIT)
+- Operations & release guide: [`docs/OPERATIONS.md`](docs/OPERATIONS.md)
+- Product: [`PRD Project Manager App.md`](PRD%20Project%20Manager%20App.md)
+- License: [`LICENSE.md`](LICENSE.md) (MIT)
 
-## Fitur
+## Features
 
-- **F1–F2 Autentikasi** — daftar, masuk, keluar, lupa/atur ulang kata sandi lewat email (token hash sekali pakai, 1 jam), sesi server-side 7 hari, rate limit berbasis PostgreSQL, CSRF `Origin`, log JSON terstruktur, dan `/api/health`.
-- **F3 Proyek** — buat/ubah/arsip/pulihkan; mutasi khusus ADMIN; nama unik per tim (case-insensitive); proyek arsip hanya-baca bagi ADMIN dan tersembunyi (404) bagi MEMBER.
-- **F4 Tim & undangan** — undang lewat email (token 7 hari di fragmen URL, hanya hash di DB), terima via `/undangan`, kirim ulang/batalkan, ubah peran, hapus anggota, keluar tim, aturan ADMIN terakhir, dan pemilih tim aktif (`pm_team`).
-- **F5–F6 Board** — 4 kolom (`TODO`, `IN_PROGRESS`, `REVIEW`, `DONE`), drag-and-drop + kontrol keyboard, prioritas, assignee (wajib anggota tim), tenggat dengan penanda terlambat, kontrol konkurensi `version` (409 memuat ulang papan), urutan `position` transaksional, dan tata letak mobile tanpa overflow halaman.
-- **F7 Checklist** — tambah/centang/ubah/urutkan/hapus item, progres per tugas, toggle optimistis, dan pengumuman live region.
-- **F8 Komentar** — kronologis, hak hapus ADMIN/penulis, teks dirender literal (aman XSS), dan format waktu id-ID (Asia/Jakarta).
-- **UI & aksesibilitas** — shell responsif (sidebar/rail/drawer/dock), tema terang/gelap, axe 0 pelanggaran, teks ≥12 px, target sentuh ≥44 px, dan dukungan `prefers-reduced-motion`.
+- **F1–F2 Authentication** — register, sign in, sign out, forgot/reset password via email (single-use hashed token, 1 hour), 7-day server-side session, PostgreSQL-backed rate limit, `Origin` CSRF, structured JSON logs, and `/api/health`.
+- **Profile** — edit display name and email from `/profile` (reachable from the account menu), change password with current-password verification, rate-limited failed attempts, and revocation of other active sessions after a password change.
+- **F3 Projects** — create/edit/archive/restore; project status (`Active`, `On hold`, `Completed`, `Cancelled`) can be selected when creating/editing and filtered in the list (ADMIN only for mutations); metadata mutations are ADMIN-only; unique name per team (case-insensitive); archived projects are read-only for ADMIN and hidden (404) from MEMBER; edit projects from both the list and the detail page; manage **project image files** on the detail page (multiple files per project, PNG/JPG/WebP max. 2 MB per image, stored in PostgreSQL, viewable, downloadable, and deletable by all members; upload/delete is read-only while archived).
+- **F4 Teams & invitations** — invite via email (7-day token in the URL fragment, only the hash in the DB), accept via `/invitation`, resend/revoke, change role, remove member, leave team, last-ADMIN rule, and active team picker (`pm_team`).
+- **Workspace management** — `/workspace` page (linked from the workspace picker, sidebar, account menu, and search): overview stats, ADMIN-only rename (1–80 characters, validated on the client and server), ADMIN-only permanent deletion behind a confirmation dialog, and read-only settings for MEMBERs. Deleting a workspace cascades memberships, invitations, projects, tasks, files, checklists, and comments, then switches the `pm_team` cookie to the next workspace (or clears it).
+- **F5–F6 Board** — 4 columns (`TODO`, `IN_PROGRESS`, `REVIEW`, `DONE`), drag-and-drop + keyboard controls, priority, assignee (must be a team member), due date with overdue marker, `version` concurrency control (409 reloads the board), transactional `position` ordering, and a mobile layout without page overflow.
+- **Task attachments** — pick files when adding or editing a task on the Board. Click the attachment count or the task title to open details, add files, view images, download, and delete attachments. PDFs can only be downloaded. All team members can manage attachments on active projects. Limits: 10 files per task, PDF/PNG/JPG/WebP, 2 MB per file and 3 MB per upload.
+- **F7 Checklist** — add/check/edit/reorder/delete items, per-task progress, optimistic toggle, and live region announcements.
+- **F8 Comments** — chronological, ADMIN/author delete rights, literal text rendering (XSS-safe), and `id-ID` time formatting (Asia/Jakarta).
+- **UI & accessibility** — responsive shell (sidebar/rail/drawer/dock), light/dark theme, 0 axe violations, text ≥12 px, touch targets ≥44 px, and `prefers-reduced-motion` support.
 
 ## Stack
 
-| Komponen | Pilihan |
+| Component | Choice |
 | --- | --- |
 | Runtime | Node.js `>= 20.19`, npm (`package-lock.json`) |
 | Framework | Next.js 16 (App Router, Turbopack), React 19, TypeScript 5.9 strict |
 | Database | PostgreSQL 16, Prisma ORM 7 (`prisma-client` + `@prisma/adapter-pg`) |
-| Kualitas | ESLint 10 flat config, Vitest 5 (138 unit test), Playwright + axe-core (27 E2E), uji performa Board 200 tugas |
-| Deployment | Docker multi-stage (`runner` non-root + `migrator`), Docker Compose + nginx TLS, preflight env, systemd timer backup |
+| Quality | ESLint 10 flat config, Vitest 5 (153 unit tests), Playwright + axe-core (32 E2E), Board 200-task performance test |
+| Deployment | Multi-stage Docker (`runner` non-root + `migrator`), Docker Compose + nginx TLS, env preflight, systemd backup timer |
 
-## Menjalankan lokal
+## Running locally
 
 ```bash
-cp .env.example .env          # isi SESSION_SECRET dengan string acak (mis. openssl rand -base64 48)
-npm install                   # postinstall menjalankan prisma generate
-docker compose up -d db       # PostgreSQL 16 di localhost:5433
-npm run db:deploy             # terapkan migration (db:migrate saat mengubah schema)
-npm run db:seed               # data demo 2 tim, 2 proyek (idempoten)
+cp .env.example .env          # fill SESSION_SECRET with a random string (e.g. openssl rand -base64 48)
+npm install                   # postinstall runs prisma generate
+docker compose up -d db       # PostgreSQL 16 on localhost:5433
+npm run db:deploy             # apply migrations (db:migrate when changing the schema)
+npm run db:seed               # demo data: 2 teams, 2 projects (idempotent)
 npm run dev                   # http://localhost:3000
 ```
 
-- **Akun demo** (`admin@demo.local`, `anggota@demo.local`) memakai placeholder dan baru bisa login setelah `SEED_DEMO_PASSWORD` (minimal 8 karakter) diatur saat menjalankan `npm run db:seed`. Pengguna baru juga bisa mendaftar di `/daftar`.
-- **Email pengembangan**: tanpa `SMTP_HOST`, email reset dan undangan ditulis ke `.mail-outbox/` (mode 0600, gitignored). Di produksi `SMTP_HOST` wajib diisi.
-- `npm run lint`, `npm run typecheck`, `npm test`, dan `npm run build` tidak membutuhkan database hidup.
+- **Demo accounts** (`admin@demo.local`, `anggota@demo.local`) use placeholders and can only sign in after `SEED_DEMO_PASSWORD` (minimum 8 characters) is set when running `npm run db:seed`. New users can also register at `/register`.
+- **Administrator accounts** for local/production are created via `npm run create:admin -- --email admin@project-man.local` (add `--name`, `--team`, or `--password` as needed). This command is idempotent: it creates/updates the user, hashes the password with Argon2id, and ensures the user is an ADMIN in that team. Without `--password`, a random 24-character password is shown once in the terminal.
+- **Development email**: without `SMTP_HOST`, reset and invitation emails are written to `.mail-outbox/` (mode 0600, gitignored). In production `SMTP_HOST` is required.
+- `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` do not require a live database.
 
-## Perintah npm
+## npm commands
 
-| Script | Keterangan |
+| Script | Description |
 | --- | --- |
-| `dev` | Server pengembangan (`next dev --port 3000`) |
-| `build` | Build produksi (`prisma generate && next build`, output standalone) |
-| `start` | Menjalankan hasil build (`next start --port 3000`) |
-| `start:prod` | Preflight env produksi lalu `next start` |
-| `preflight:prod` | Validasi env produksi tanpa mencetak rahasia |
+| `dev` | Development server (`next dev --port 3000`) |
+| `build` | Production build (`prisma generate && next build`, standalone output) |
+| `start` | Run the build output (`next start --port 3000`) |
+| `start:prod` | Production env preflight then `next start` |
+| `preflight:prod` | Validate production env without printing secrets |
 | `lint` / `typecheck` | ESLint + `tsc --noEmit` |
-| `test` / `test:watch` | Unit test Vitest (tanpa database) |
-| `test:e2e` | E2E Playwright + axe (butuh PostgreSQL hidup; dev server otomatis) |
-| `test:perf` | Build produksi + uji Board 200 tugas (port 3100) |
-| `backup:db` | Backup PostgreSQL format custom + checksum + rotasi `BACKUP_KEEP` |
-| `restore:drill:db` | Drill restore ke database `<db>_drill_<UTC>` terisolasi |
-| `prisma:validate` / `prisma:generate` | Validasi schema / generate client |
-| `db:migrate` / `db:deploy` / `db:seed` | Migration dev / migration produksi / seed demo |
+| `test` / `test:watch` | Vitest unit tests (no database) |
+| `test:e2e` | Playwright + axe E2E (requires a live PostgreSQL; dev server starts automatically) |
+| `test:perf` | Production build + Board 200-task test (port 3100) |
+| `backup:db` | PostgreSQL custom-format backup + checksum + `BACKUP_KEEP` rotation |
+| `restore:drill:db` | Restore drill into an isolated `<db>_drill_<UTC>` database |
+| `prisma:validate` / `prisma:generate` | Validate schema / generate client |
+| `db:migrate` / `db:deploy` / `db:seed` | Dev migration / production migration / demo seed |
+| `create:admin` | Create/update an administrator account + ADMIN team (idempotent; random password if `--password` is omitted) |
 
-## Struktur proyek
+## Project structure
 
 ```
 .
 ├── src/
-│   ├── proxy.ts              # Guard sesi Next.js 16, X-Request-Id, Cache-Control: no-store
+│   ├── proxy.ts              # Next.js 16 session guard, X-Request-Id, Cache-Control: no-store
 │   ├── app/
-│   │   ├── (auth)/           # masuk, daftar, lupa/atur-ulang kata sandi, undangan
-│   │   ├── (app)/            # board, proyek, detail tugas, anggota, tidak-diizinkan
+│   │   ├── (auth)/           # login, register, forgot/reset password, invitation
+│   │   ├── (app)/            # board, projects, task detail, members, forbidden
 │   │   └── api/              # auth, teams, invitations, projects, tasks, notifications, health
-│   ├── components/           # shell, proyek, papan (Board), anggota, tugas (checklist, komentar)
-│   ├── domain/               # aturan murni + *.test.ts (auth, teams, invitations, projects, tasks, checklist, comments)
-│   ├── lib/                  # password Argon2id, safe-next, http-client
-│   └── server/               # service DB, sesi, CSRF, rate limit, mailer, logger, API auth
+│   ├── components/           # shell, projects, board (Board), members, tasks (attachments, checklist, comments)
+│   ├── domain/               # pure rules + *.test.ts (auth, teams, invitations, projects, project-file, tasks, checklist, comments)
+│   ├── lib/                  # Argon2id password, safe-next, http-client
+│   └── server/               # DB services, session, CSRF, rate limit, mailer, logger, API auth
 ├── prisma/
-│   ├── schema.prisma         # User, Team, TeamMembership, TeamInvitation, Project, Task, ChecklistItem, Comment, Session, AuthAttempt, PasswordResetToken
+│   ├── schema.prisma         # User, Team, TeamMembership, TeamInvitation, Project, ProjectFile, Task, TaskFile, ChecklistItem, Comment, Session, AuthAttempt, PasswordResetToken
 │   ├── seed.ts
-│   └── migrations/           # 20261231120000_init, 20261231130000_add_auth_attempt
+│   └── migrations/           # PostgreSQL migrations including 20270101020000_task_files
 ├── tests/
 │   ├── e2e/                  # auth, projects, team, tasks, isolation, flows, a11y, ops + helpers
 │   └── perf/board-200.spec.ts
 ├── scripts/                  # backup-db.sh, restore-drill.sh, preflight-prod.mjs
 ├── deploy/                   # env.production.example, nginx/, systemd/, certs/
-├── docs/OPERASI.md           # observability, deployment, backup, restore drill, gerbang rilis
+├── docs/OPERATIONS.md        # observability, deployment, backup, restore drill, release gates
 ├── .github/workflows/ci.yml  # quality + e2e + container
 ├── Dockerfile / docker-compose.yml / docker-compose.prod.yml
-└── desain_sistem/            # referensi desain & dokumen (tidak diimpor; dikecualikan dari tsconfig/ESLint)
+└── design_system/            # design reference & documents (not imported; excluded from tsconfig/ESLint)
 ```
 
-## Arsitektur & isolasi multi-tim
+## Architecture & multi-team isolation
 
-- **Tim aktif wajib** di semua API proyek/tugas: `requireApiUser()` memeriksa sesi, `requireApiTeam()` memeriksa keanggotaan pada tim aktif (`pm_team`). Resource di luar keanggotaan → **404**; aksi tanpa izin di dalam tim → **403**; mutasi pada proyek arsip → **409 `PROJECT_ARCHIVED`**. Cookie `pm_team` milik tim asing ditolak (404 `TEAM_NOT_FOUND`), bukan fallback diam-diam.
-- **Mutasi keanggotaan/undangan/checklist** memakai transaksi + `pg_advisory_xact_lock` untuk mencegah balapan (ADMIN terakhir, undangan aktif ganda, posisi checklist kembar).
-- **Keamanan**: kata sandi Argon2id, token sesi/reset/undangan disimpan sebagai hash SHA-256, CSRF berbasis `Origin` untuk semua mutasi non-GET, body JSON dibatasi 16 KB, header keamanan di `next.config.ts` + `proxy.ts`, dan log tanpa PII/token.
-- **Kontrak error** konsisten: `{ error: { code, message, fields? } }` dengan kode antara lain `VALIDATION_ERROR` (422), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CSRF_REJECTED` (403), `PROJECT_ARCHIVED` (409), `VERSION_CONFLICT` (409), `LAST_ADMIN` (409), `RATE_LIMITED` (429), `EMAIL_MISMATCH` (403), `INVITATION_USED`/`INVITATION_REVOKED` (409), `INVITATION_EXPIRED` (410).
+- **An active team is required** in all project/task APIs: `requireApiUser()` checks the session, `requireApiTeam()` checks membership in the active team (`pm_team`). Resources outside membership → **404**; actions without permission inside the team → **403**; mutations on an archived project → **409 `PROJECT_ARCHIVED`**. A `pm_team` cookie belonging to another team is rejected (404 `TEAM_NOT_FOUND`), not silently used as a fallback.
+- **Membership/invitation/checklist mutations** use transactions + `pg_advisory_xact_lock` to prevent races (last ADMIN, duplicate active invitations, duplicate checklist positions).
+- **Security**: Argon2id passwords, session/reset/invitation tokens stored as SHA-256 hashes, `Origin`-based CSRF for all non-GET mutations, JSON body limited to 16 KB, security headers in `next.config.ts` + `proxy.ts`, and logs without PII/tokens.
+- **Consistent error contract**: `{ error: { code, message, fields? } }` with codes including `VALIDATION_ERROR` (422), `UNAUTHENTICATED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CSRF_REJECTED` (403), `PROJECT_ARCHIVED` (409), `VERSION_CONFLICT` (409), `LAST_ADMIN` (409), `RATE_LIMITED` (429), `EMAIL_MISMATCH` (403), `INVITATION_USED`/`INVITATION_REVOKED` (409), `INVITATION_EXPIRED` (410).
 
-### Ringkasan endpoint
+### Endpoint summary
 
 | Area | Endpoint |
 | --- | --- |
 | Auth | `POST /api/auth/register`, `login`, `logout`, `forgot-password`, `reset-password`; `GET /api/health` |
-| Tim | `GET/POST /api/teams`, `POST /api/teams/aktif`, `POST /api/teams/keluar`, `PATCH/DELETE /api/teams/members/[id]` |
-| Undangan | `GET/POST /api/teams/invitations`, `POST .../[id]/batalkan`, `.../[id]/kirim-ulang`, `POST /api/invitations/lihat`, `POST /api/invitations/terima` |
-| Proyek | `GET/POST /api/projects`, `GET/PATCH /api/projects/[id]`, `POST .../[id]/arsip`, `POST .../[id]/pulihkan` |
-| Tugas | `GET/POST /api/projects/[id]/tasks`, `PATCH/DELETE /api/tasks/[id]`, `POST /api/tasks/[id]/pindah` |
-| Checklist | `GET/POST /api/tasks/[id]/checklist`, `PATCH/DELETE .../[itemId]`, `POST .../urutkan` |
-| Komentar | `GET/POST /api/tasks/[id]/comments`, `DELETE .../[commentId]` |
-| Lainnya | `GET /api/notifications` |
+| Profile | `PATCH /api/profile`, `POST /api/profile/password` |
+| Teams | `GET/POST/PATCH/DELETE /api/teams`, `POST /api/teams/active`, `POST /api/teams/leave`, `PATCH/DELETE /api/teams/members/[id]` |
+| Invitations | `GET/POST /api/teams/invitations`, `POST .../[id]/revoke`, `.../[id]/resend`, `POST /api/invitations/lookup`, `POST /api/invitations/accept` |
+| Projects | `GET/POST /api/projects`, `GET/PATCH /api/projects/[id]`, `POST .../[id]/archive`, `POST .../[id]/restore`, `GET/PUT/DELETE .../[id]/image` (`GET /api/projects?status=...` for status filtering) |
+| Tasks | `GET/POST /api/projects/[id]/tasks`, `PATCH/DELETE /api/tasks/[id]`, `POST /api/tasks/[id]/move` |
+| Task attachments | `GET/POST /api/tasks/[id]/files`, `GET/DELETE /api/tasks/[id]/files/[fileId]` (`?download=1` to download an image) |
+| Checklist | `GET/POST /api/tasks/[id]/checklist`, `PATCH/DELETE .../[itemId]`, `POST .../reorder` |
+| Comments | `GET/POST /api/tasks/[id]/comments`, `DELETE .../[commentId]` |
+| Other | `GET /api/notifications` |
 
-Rincian kontrak per fitur ada di [`PRD Aplikasi Project Manager.md`](PRD%20Aplikasi%20Project%20Manager.md) dan riwayat commit.
+To upload attachments, send `multipart/form-data` with one `file` field per file. When creating or editing a task with attachments, include a `task` field containing the task JSON. The task and its attachments are saved in a single transaction. Without attachments, the task API still accepts plain JSON. The attachment list returns metadata only.
+
+Detailed contracts per feature are in [`PRD Project Manager App.md`](PRD%20Project%20Manager%20App.md) and the commit history.
 
 ## Database
 
-- Migration: `20261231120000_init` dan `20261231130000_add_auth_attempt`; seed demo idempoten.
-- Constraint khusus yang ditambahkan manual di migration init: CHECK email lowercase, CHECK `position >= 0`, unique index nama proyek case-insensitive per tim (`Project_team_name_lower_key`), dan partial unique index undangan aktif per tim+email. Pertahankan constraint ini saat membuat migration baru.
-- Menghapus tugas menghapus checklist dan komentar (`onDelete: Cascade`); menghapus anggota tidak menghapus data yang dibuatnya (`createdBy` → `Restrict`).
+- Run `npm run db:deploy` to apply migrations, including `20270101030000_project_status` (`Project.status` column with default `ACTIVE` for existing projects), project files, and task attachments.
+- Custom constraints added manually in the init migration: lowercase email CHECK, `position >= 0` CHECK, case-insensitive unique project name index per team (`Project_team_name_lower_key`), and a partial unique index for active invitations per team+email. Preserve these constraints when creating new migrations.
+- Deleting a task deletes attachments, checklist items, and comments (`onDelete: Cascade`); deleting a member does not delete data they created (`createdBy` → `Restrict`).
 
-## Pengujian & kualitas
+## Testing & quality
 
-- **Unit** — `npm test`: 138 tes Vitest tanpa database (domain, password, safe-next, mailer, log `withApi`).
-- **E2E permanen** — `npm run test:e2e`: **27 tes** Playwright + axe pada dev server otomatis (butuh PostgreSQL hidup; di CI memakai Chromium Playwright):
+- **Unit** — `npm test`: 155 Vitest tests without a database (domain, attachments, password, safe-next, mailer, `withApi` logging).
+- **Permanent E2E** — `npm run test:e2e`: **33 tests** Playwright + axe on an automatic dev server (requires a live PostgreSQL; in CI uses Playwright Chromium):
 
-  | File | Cakupan | Tes |
+  | File | Coverage | Tests |
   | --- | --- | --- |
-  | `tests/e2e/auth.spec.ts` | F1–F2: register/login/logout, rate limit, lupa & reset via outbox, form auth UI | 5 |
-  | `tests/e2e/projects.spec.ts` | F3: CRUD/arsip/pulihkan, peran, progres, dialog & filter arsip | 3 |
-  | `tests/e2e/team.spec.ts` | F4: undangan, terima via tautan, kirim ulang/batal, peran, hapus, keluar | 4 |
-  | `tests/e2e/tasks.spec.ts` | F5–F6: validasi, assignee, pindah/version/urutan, konflik 409, hapus cascade, UI Board & keyboard | 3 |
-  | `tests/e2e/isolation.spec.ts` | Isolasi antar-tim API + UI, 401/CSRF, proyek arsip, endpoint tim/undangan/notifikasi | 5 |
-  | `tests/e2e/flows.spec.ts` | Alur proyek → Board → tugas → checklist, komentar + XSS, mobile 390 px, peran member | 4 |
-  | `tests/e2e/a11y.spec.ts` | axe 0, teks ≥12 px, target ≥44 px, tema terang/gelap, 390 & 1280 px | 2 |
+  | `tests/e2e/auth.spec.ts` | F1–F2: register/login/logout, rate limit, forgot & reset via outbox, auth UI forms | 5 |
+  | `tests/e2e/projects.spec.ts` | F3: CRUD/archive/restore, roles, progress, project status, archive dialog & filter, edit from detail + image upload/delete | 6 |
+  | `tests/e2e/team.spec.ts` | F4: invitations, accept via link, resend/revoke, roles, remove, leave | 4 |
+  | `tests/e2e/tasks.spec.ts` | F5–F6: validation, assignee, move/version/order, 409 conflict, cascade delete, Board UI, attachments & keyboard | 5 |
+  | `tests/e2e/isolation.spec.ts` | Cross-team API + UI isolation, 401/CSRF, archived projects, team/invitation/notification endpoints | 5 |
+  | `tests/e2e/flows.spec.ts` | Project → Board → task → checklist flow, comments + XSS, 390 px mobile, member role | 4 |
+  | `tests/e2e/a11y.spec.ts` | axe, text ≥12 px, touch targets ≥44 px, light/dark theme at 390 & 1280 px; navigation, Board and comment layout at 320–1440 px widths | 3 |
   | `tests/e2e/ops.spec.ts` | Health check `GET /api/health` | 1 |
 
-- **Performa** — `npm run test:perf`: build produksi, Board 200 tugas, 5 run (ambang 2000 ms; hasil terakhir p50 419 ms, p95 467 ms di mesin pengembangan).
-- **CI** — `.github/workflows/ci.yml` (push ke `main`, PR, `workflow_dispatch`): job `quality` (lint, typecheck, unit, build), `e2e` (PostgreSQL 16, migrasi, Playwright + axe, performa), dan `container` (validasi compose prod, build image migrator/runner, migrasi, smoke health/`/masuk`/CSRF).
+- **Performance** — `npm run test:perf`: production build, Board with 200 tasks, 5 runs (threshold 2000 ms; latest result p50 419 ms, p95 467 ms on the development machine).
+- **CI** — `.github/workflows/ci.yml` (push to `main`, PR, `workflow_dispatch`): `quality` job (lint, typecheck, unit, build), `e2e` (PostgreSQL 16, migrations, Playwright + axe, performance), and `container` (production compose validation, migrator/runner image build, migration, health/`/login`/CSRF smoke test).
 
-## Deployment produksi
+## Production deployment
 
-Panduan lengkap ada di [`docs/OPERASI.md`](docs/OPERASI.md) bagian *Deployment produksi*.
+The full guide is in [`docs/OPERATIONS.md`](docs/OPERATIONS.md), section *Production deployment*.
 
 ```bash
-cp deploy/env.production.example .env.production   # isi nilai nyata, jangan commit
-# letakkan sertifikat TLS di deploy/certs/fullchain.pem & privkey.pem
+cp deploy/env.production.example .env.production   # fill in real values, do not commit
+# place TLS certificates at deploy/certs/fullchain.pem & privkey.pem
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 curl -fsS https://project-man.example.com/api/health
 ```
 
-- `Dockerfile` menyediakan target `runner` (non-root, Next.js standalone, `HEALTHCHECK`, preflight saat start) dan `migrator` (`prisma migrate deploy`).
-- `docker-compose.prod.yml` menjalankan `db → migrate → app → nginx`; port aplikasi tidak diekspos ke host.
-- **Backup**: `npm run backup:db` (arsip custom + `.sha256` + rotasi) dengan unit systemd di `deploy/systemd/` atau cron.
-- **Restore drill**: `npm run restore:drill:db` memverifikasi checksum, me-restore ke database `<db>_drill_<UTC>` terisolasi, memeriksa 12 tabel + migrasi, tanpa menghapus apa pun otomatis.
-- **Observability**: setiap route API menulis log JSON `api.request` (`method`, `status`, `durationMs`, `requestId`); event auth/error dicatat terpisah; probe health di `/api/health`.
+- `Dockerfile` provides the `runner` target (non-root, Next.js standalone, `HEALTHCHECK`, preflight at start) and `migrator` (`prisma migrate deploy`).
+- `docker-compose.prod.yml` runs `db → migrate → app → nginx`; the application port is not exposed to the host.
+- **Backup**: `npm run backup:db` (custom archive + `.sha256` + rotation) with systemd units in `deploy/systemd/` or cron.
+- **Restore drill**: `npm run restore:drill:db` verifies the checksum, restores to an isolated `<db>_drill_<UTC>` database, checks 13 tables + migrations, without deleting anything automatically.
+- **Observability**: every API route writes an `api.request` JSON log (`method`, `status`, `durationMs`, `requestId`); auth/error events are logged separately; health probe at `/api/health`.
 
-## Dokumentasi & lisensi
+## Documentation & license
 
-- [`docs/OPERASI.md`](docs/OPERASI.md) — observability, deployment, backup, restore drill, gerbang rilis.
-- [`PRD Aplikasi Project Manager.md`](PRD%20Aplikasi%20Project%20Manager.md) — spesifikasi produk final.
-- [`desain_sistem/`](desain_sistem) — [`PRD-UI-UX-REUSE.md`](desain_sistem/PRD-UI-UX-REUSE.md) (v1.1), [`PANDUAN-DESAIN.md`](desain_sistem/PANDUAN-DESAIN.md), [`CARA-PAKAI-SINGKAT.md`](desain_sistem/CARA-PAKAI-SINGKAT.md), [`PROMPT-UI-UX.md`](desain_sistem/PROMPT-UI-UX.md), [`AUDIT-UI-UX.md`](desain_sistem/AUDIT-UI-UX.md), [`CATATAN-LISENSI.md`](desain_sistem/CATATAN-LISENSI.md).
-- [`AGENTS.md`](AGENTS.md) — aturan Next.js Agent untuk repo ini.
-- Lisensi **MIT** (2026) — [`LICENSE.md`](LICENSE.md); salinan lisensi referensi desain di [`desain_sistem/vkblue/LICENSE.md`](desain_sistem/vkblue/LICENSE.md).
+- [`docs/OPERATIONS.md`](docs/OPERATIONS.md) — observability, deployment, backup, restore drill, release gates.
+- [`PRD Project Manager App.md`](PRD%20Project%20Manager%20App.md) — final product specification.
+- [`design_system/`](design_system) — [`PRD-UI-UX-REUSE.md`](design_system/PRD-UI-UX-REUSE.md) (v1.1), [`DESIGN-GUIDE.md`](design_system/DESIGN-GUIDE.md), [`QUICK-START.md`](design_system/QUICK-START.md), [`PROMPT-UI-UX.md`](design_system/PROMPT-UI-UX.md), [`AUDIT-UI-UX.md`](design_system/AUDIT-UI-UX.md), [`LICENSE-NOTES.md`](design_system/LICENSE-NOTES.md).
+- [`AGENTS.md`](AGENTS.md) — Next.js Agent rules for this repo.
+- **MIT** license (2026) — [`LICENSE.md`](LICENSE.md); design reference license copy at [`design_system/vkblue/LICENSE.md`](design_system/vkblue/LICENSE.md).
 
-## Catatan & risiko
+## Notes & risks
 
-1. **HTTPS wajib di produksi** — cookie `pm_session` dan `pm_team` memakai `Secure` saat `NODE_ENV=production`. Jalankan di belakang reverse proxy tepercaya (nginx menimpa `X-Real-IP`/`X-Forwarded-For`); jangan buka port aplikasi langsung.
-2. **SMTP produksi** — isi `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`MAIL_FROM`. Pengiriman berjalan sinkron setelah commit tanpa antrean/retry; bila gagal, undangan dibalas `emailSent: false` dan perlu **Kirim ulang**.
-3. **`SESSION_SECRET`** — wajib diisi untuk preflight, tetapi token sesi saat ini acak dan disimpan sebagai hash (belum ditandatangani dengan secret); siapkan nilai acak ≥32 byte.
-4. **Rate limit & sesi** — `AuthAttempt` dibersihkan saat kuota daftar/reset dikonsumsi; sesi kedaluwarsa/dicabut tidak dihapus otomatis agar dapat diaudit.
-5. **Image Docker** — base image belum dipin ke digest; pin untuk build produksi yang reproducible.
-6. **Migration** — bersifat maju (tanpa rollback otomatis); rollback kode memakai image sebelumnya, rollback data lewat restore backup.
-7. **Stack Compose produksi penuh** — `nginx` + TLS nyata belum dijalankan end-to-end di lingkungan pengembangan; job CI `container` memvalidasi compose, build image, migrasi, dan smoke aplikasi.
+1. **HTTPS is required in production** — `pm_session` and `pm_team` cookies use `Secure` when `NODE_ENV=production`. Run behind a trusted reverse proxy (nginx overrides `X-Real-IP`/`X-Forwarded-For`); do not expose the application port directly.
+2. **Production SMTP** — fill in `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`MAIL_FROM`. Sending is synchronous after commit with no queue/retry; on failure, invitations reply with `emailSent: false` and require **Resend**.
+3. **`SESSION_SECRET`** — required for preflight, but session tokens are currently random and stored as hashes (not signed with the secret); prepare a random value of ≥32 bytes.
+4. **Rate limit & sessions** — `AuthAttempt` is cleaned up when the register/reset quota is consumed; expired/revoked sessions are not deleted automatically so they can be audited.
+5. **Docker image** — base images are not pinned to a digest yet; pin them for reproducible production builds.
+6. **Migrations** — forward-only (no automatic rollback); code rollback uses the previous image, data rollback uses backup restore.
+7. **Full production Compose stack** — `nginx` + real TLS has not been run end-to-end in the development environment; the CI `container` job validates compose, builds images, migrates, and smoke-tests the application.

@@ -1,13 +1,13 @@
-# Docker Compose produksi Project Manager.
+# Production Docker Compose for Project Manager.
 #
-# Pemakaian (dari akar repo):
+# Usage (from the repo root):
 #   cp deploy/env.production.example .env.production
-#   # isi nilai nyata (jangan commit .env.production)
+#   # fill in real values (do not commit .env.production)
 #   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 #
-# Urutan start: db (healthy) → migrate (selesai sekali, exit 0) → app (healthy) → nginx.
-# Port aplikasi tidak dipublikasikan ke host; satu-satunya pintu masuk adalah nginx
-# (80/443). Isi sertifikat TLS di deploy/certs/fullchain.pem & privkey.pem.
+# Startup order: db (healthy) → migrate (runs once, exit 0) → app (healthy) → nginx.
+# The application port is not published to the host; the only entry point is nginx
+# (80/443). Put TLS certificates in deploy/certs/fullchain.pem & privkey.pem.
 
 services:
   db:
@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-project_manager}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:-project_manager}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -52,14 +52,14 @@ services:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
       DATABASE_URL: postgresql://${POSTGRES_USER:-project_manager}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-project_manager}?schema=public
-      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET wajib diisi}
-      APP_URL: ${APP_URL:?APP_URL wajib diisi}
-      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST wajib diisi}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      APP_URL: ${APP_URL:?APP_URL is required}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM wajib diisi}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM is required}
     depends_on:
       db:
         condition: service_healthy

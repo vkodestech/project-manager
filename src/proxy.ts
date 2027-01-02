@@ -2,24 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 
 /**
- * Proxy (pengganti middleware di Next.js 16).
+ * Proxy (replacement for middleware in Next.js 16).
  *
- * - Pemeriksaan sesi di sini hanya optimistis (ada/tidaknya cookie) untuk
- *   mengalihkan pengguna tanpa cookie ke /masuk. Validasi sesi sesungguhnya
- *   (hash token + revokedAt + expiresAt) tetap dilakukan di server component
- *   / route handler lewat src/server/auth.ts.
- * - Menambahkan X-Request-Id dan Cache-Control: no-store untuk halaman agar
- *   tombol Back setelah keluar tidak menampilkan data terautentikasi dari cache.
+ * - Session checks here are optimistic only (presence/absence of a cookie) to
+ *   redirect users without a cookie to /login. Actual session validation
+ *   (token hash + revokedAt + expiresAt) is still performed in server components
+ *   / route handlers via src/server/auth.ts.
+ * - Adds X-Request-Id and Cache-Control: no-store for pages so that the Back
+ *   button after signing out does not show authenticated data from cache.
  */
 
 const SESSION_COOKIE_NAME = 'pm_session';
 
 const PUBLIC_PATHS = [
-  '/masuk',
-  '/daftar',
-  '/lupa-kata-sandi',
-  '/atur-ulang-kata-sandi',
-  '/undangan',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/invitation',
 ] as const;
 
 function isPublicPath(pathname: string): boolean {
@@ -32,7 +32,7 @@ export function proxy(request: NextRequest): NextResponse {
 
   if (!hasSessionCookie && !isPublicPath(pathname)) {
     const url = request.nextUrl.clone();
-    url.pathname = '/masuk';
+    url.pathname = '/login';
     url.search = '';
     const redirectResponse = NextResponse.redirect(url);
     redirectResponse.headers.set('Cache-Control', 'no-store');

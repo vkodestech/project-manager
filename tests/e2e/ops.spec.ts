@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { api } from './helpers';
 
-test.describe('Observability minimal (syarat rilis)', () => {
-  test('GET /api/health memeriksa database dan mengembalikan 200 tanpa cache', async () => {
+test.describe('Minimal observability (release requirement)', () => {
+  test('GET /api/health checks the database and returns 200 without caching', async () => {
     const res = await api('GET', '/api/health');
     expect(res.status).toBe(200);
     const body = res.json as {

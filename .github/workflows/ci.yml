@@ -31,7 +31,7 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: E2E Playwright + axe + performa
+    name: E2E Playwright + axe + performance
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -61,9 +61,9 @@ jobs:
       - run: npm ci
       - run: npm run db:deploy
       - run: npx playwright install --with-deps chromium
-      - name: E2E permanen (isolasi, alur, axe, ops)
+      - name: Permanent E2E (isolation, flows, axe, ops)
         run: npm run test:e2e
-      - name: Performa Board 200 tugas (build produksi)
+      - name: Board performance with 200 tasks (production build)
         run: npm run test:perf
       - uses: actions/upload-artifact@v4
         if: always()
@@ -76,7 +76,7 @@ jobs:
           if-no-files-found: ignore
 
   container:
-    name: Image Docker, migrasi, smoke test
+    name: Docker images, migrations, smoke test
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -97,15 +97,15 @@ jobs:
       SESSION_SECRET: ci-only-session-secret-minimal-32-bytes-long
     steps:
       - uses: actions/checkout@v4
-      - name: Validasi konfigurasi Docker Compose produksi
+      - name: Validate production Docker Compose configuration
         run: docker compose --env-file deploy/env.production.example -f docker-compose.prod.yml config -q
-      - name: Build image migrator dan runner
+      - name: Build migrator and runner images
         run: |
           docker build --target migrator -t project-man:migrator .
           docker build --target runner -t project-man:runner .
-      - name: Terapkan migrasi lewat container migrator
+      - name: Apply migrations via the migrator container
         run: docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" project-man:migrator
-      - name: Smoke test container runner
+      - name: Runner container smoke test
         run: |
           docker run -d --name project-man-app --network host \
             -e NODE_ENV=production \
@@ -126,13 +126,13 @@ jobs:
           cat /tmp/health.json || true
           test "$ready" = "1"
           grep -q '"status":"ok"' /tmp/health.json
-          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/masuk)"
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/login)"
           test "$code" = "200"
           csrf="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/api/auth/login -H 'Content-Type: application/json' -d '{}')"
           test "$csrf" = "403"
-      - name: Log container saat gagal
+      - name: Container logs on failure
         if: failure()
         run: docker logs project-man-app || true
-      - name: Bersihkan container
+      - name: Clean up containers
         if: always()
         run: docker rm -f project-man-app || true

@@ -24,9 +24,9 @@ function parseLogs(spy: { mock: { calls: unknown[][] } }): Logged[] {
 }
 
 function request(method = 'POST'): Request {
-  return new Request('http://localhost:3000/api/contoh?rahasia=1', {
+  return new Request('http://localhost:3000/api/example?secret=1', {
     method,
-    headers: { 'x-request-id': 'req-uji-1' },
+    headers: { 'x-request-id': 'req-test-1' },
   });
 }
 
@@ -40,11 +40,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('withApi — log metrik dasar', () => {
-  it('mencatat api.request info dengan status, durasi, method, dan requestId', async () => {
+describe('withApi — base metric logging', () => {
+  it('logs an info api.request with status, duration, method, and requestId', async () => {
     const res = await withApi(request(), async () => NextResponse.json({ ok: true }, { status: 201 }));
     expect(res.status).toBe(201);
-    expect(res.headers.get('x-request-id')).toBe('req-uji-1');
+    expect(res.headers.get('x-request-id')).toBe('req-test-1');
     expect(res.headers.get('cache-control')).toContain('no-store');
 
     const logs = parseLogs(infoSpy);
@@ -52,17 +52,17 @@ describe('withApi — log metrik dasar', () => {
     expect(logs[0]).toMatchObject({
       event: 'api.request',
       level: 'info',
-      requestId: 'req-uji-1',
+      requestId: 'req-test-1',
       method: 'POST',
       status: 201,
     });
     expect(typeof logs[0]?.durationMs).toBe('number');
-    expect(JSON.stringify(logs[0])).not.toContain('rahasia=1');
+    expect(JSON.stringify(logs[0])).not.toContain('secret=1');
   });
 
-  it('mencatat api.request level warn untuk respons 4xx', async () => {
+  it('logs api.request at warn level for 4xx responses', async () => {
     const res = await withApi(request('GET'), async () =>
-      NextResponse.json({ error: { code: 'TIDAK_ADA' } }, { status: 404 }),
+      NextResponse.json({ error: { code: 'NOT_FOUND' } }, { status: 404 }),
     );
     expect(res.status).toBe(404);
     const logs = parseLogs(warnSpy);
@@ -70,17 +70,17 @@ describe('withApi — log metrik dasar', () => {
     expect(logs[0]).toMatchObject({ event: 'api.request', level: 'warn', status: 404, method: 'GET' });
   });
 
-  it('galat tak tertangani → 500 generik + log api.unhandled_error dan api.request error', async () => {
+  it('unhandled error → generic 500 + api.unhandled_error log and error api.request', async () => {
     const res = await withApi(request('POST'), async () => {
-      throw new Error('detail internal jangan bocor');
+      throw new Error('internal details must not leak');
     });
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error?: { code?: string; message?: string } };
     expect(body.error?.code).toBe('INTERNAL_ERROR');
-    expect(body.error?.message).not.toContain('detail internal');
+    expect(body.error?.message).not.toContain('internal details');
 
     const logs = parseLogs(errorSpy);
     expect(logs.map((entry) => entry.event)).toEqual(['api.unhandled_error', 'api.request']);
-    expect(logs[1]).toMatchObject({ event: 'api.request', level: 'error', status: 500, requestId: 'req-uji-1' });
+    expect(logs[1]).toMatchObject({ event: 'api.request', level: 'error', status: 500, requestId: 'req-test-1' });
   });
 });

@@ -1,7 +1,12 @@
 import 'server-only';
 import { prisma } from '@/lib/db';
 import type { TeamMembership } from '@/domain/authz';
-import { projectProgress, type ProjectInput, type ProjectProgress } from '@/domain/projects';
+import {
+  projectProgress,
+  type ProjectInput,
+  type ProjectProgress,
+  type ProjectStatus,
+} from '@/domain/projects';
 import { getMembership } from './workspace';
 
 export interface ProjectRecord {
@@ -9,6 +14,7 @@ export interface ProjectRecord {
   readonly teamId: string;
   readonly name: string;
   readonly description: string | null;
+  readonly status: ProjectStatus;
   readonly archivedAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -18,6 +24,7 @@ export interface ProjectListItem {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
+  readonly status: ProjectStatus;
   readonly archivedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -35,6 +42,7 @@ const PROJECT_SELECT = {
   teamId: true,
   name: true,
   description: true,
+  status: true,
   archivedAt: true,
   createdAt: true,
   updatedAt: true,
@@ -50,6 +58,7 @@ function toDetail(
     teamId: project.teamId,
     name: project.name,
     description: project.description,
+    status: project.status,
     archivedAt: project.archivedAt ? project.archivedAt.toISOString() : null,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
@@ -59,13 +68,17 @@ function toDetail(
   };
 }
 
-/** Daftar proyek satu tim (aktif atau arsip) beserta jumlah tugas & progres. */
+/** List one team's projects (active or archived) with task counts & progress. */
 export async function listProjects(
   teamId: string,
-  options: { readonly archived: boolean },
+  options: { readonly archived: boolean; readonly status?: ProjectStatus },
 ): Promise<ProjectListItem[]> {
   const projects = await prisma.project.findMany({
-    where: { teamId, archivedAt: options.archived ? { not: null } : null },
+    where: {
+      teamId,
+      archivedAt: options.archived ? { not: null } : null,
+      ...(options.status ? { status: options.status } : {}),
+    },
     orderBy: options.archived
       ? [{ archivedAt: 'desc' }, { id: 'asc' }]
       : [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -73,6 +86,7 @@ export async function listProjects(
       id: true,
       name: true,
       description: true,
+      status: true,
       archivedAt: true,
       createdAt: true,
       updatedAt: true,
@@ -96,6 +110,7 @@ export async function listProjects(
       id: project.id,
       name: project.name,
       description: project.description,
+      status: project.status,
       archivedAt: project.archivedAt ? project.archivedAt.toISOString() : null,
       createdAt: project.createdAt.toISOString(),
       updatedAt: project.updatedAt.toISOString(),
@@ -112,10 +127,10 @@ export interface ProjectAccess {
 }
 
 /**
- * Muat proyek + verifikasi keanggotaan pengguna pada tim pemilik proyek.
- * Mengembalikan null (→ 404) bila proyek tidak ada, pengguna bukan anggota tim
- * pemilik, atau proyek diarsipkan dan pengguna bukan ADMIN (arsip hanya untuk
- * ADMIN; MEMBER tidak boleh tahu proyek itu ada).
+ * Load a project + verify the user's membership in the project's owning team.
+ * Returns null (→ 404) when the project does not exist, the user is not a member
+ * of the owning team, or the project is archived and the user is not an ADMIN
+ * (archive is ADMIN-only; MEMBER must not know the project exists).
  */
 export async function getProjectAccess(
   projectId: string,
@@ -174,6 +189,7 @@ export async function createProject(
         teamId,
         name: input.name,
         description: input.description,
+        status: input.status,
         createdById: userId,
       },
       select: PROJECT_SELECT,
@@ -200,6 +216,7 @@ export async function updateProject(
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
       },
     });
     if (result.count === 0) return { ok: false, code: 'NOT_FOUND' };
@@ -231,7 +248,7 @@ export async function setProjectArchived(
     data: { archivedAt: archived ? now : null },
   });
   if (result.count === 0) {
-    // Sudah dalam keadaan yang diminta → idempoten; selain itu proyek tidak ada.
+    // Already in the requested state → idempotent; otherwise the project does not exist.
     const existing = await prisma.project.findFirst({
       where: { id: projectId, teamId },
       select: { id: true },
@@ -243,7 +260,108 @@ export async function setProjectArchived(
   return { ok: true, project: detail };
 }
 
-/** Pilihan proyek aktif untuk pencarian global di shell (maks. 200, terbaru dulu). */
+export interface ProjectFileSummary {
+  readonly id: string;
+  readonly filename: string;
+  readonly mimeType: string;
+  readonly size: number;
+  readonly createdAt: string;
+}
+
+/** List project image files (without the BYTEA content so responses stay light). */
+export async function listProjectFiles(projectId: string): Promise<ProjectFileSummary[]> {
+  const files = await prisma.projectFile.findMany({
+    where: { projectId },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, filename: true, mimeType: true, size: true, createdAt: true },
+  });
+  return files.map((file) => ({
+    id: file.id,
+    filename: file.filename,
+    mimeType: file.mimeType,
+    size: file.size,
+    createdAt: file.createdAt.toISOString(),
+  }));
+}
+
+export async function getProjectFile(
+  projectId: string,
+  fileId: string,
+): Promise<{
+  readonly filename: string;
+  readonly mimeType: string;
+  readonly data: Uint8Array;
+} | null> {
+  const file = await prisma.projectFile.findFirst({
+    where: { id: fileId, projectId },
+    select: { filename: true, mimeType: true, data: true },
+  });
+  if (!file) return null;
+  return { filename: file.filename, mimeType: file.mimeType, data: file.data };
+}
+
+export type ProjectFileCreateResult =
+  | { readonly ok: true; readonly file: ProjectFileSummary }
+  | { readonly ok: false; readonly code: 'NOT_FOUND' };
+
+export async function createProjectFile(
+  projectId: string,
+  teamId: string,
+  input: {
+    readonly filename: string;
+    readonly mimeType: string;
+    readonly data: Uint8Array<ArrayBuffer>;
+  },
+): Promise<ProjectFileCreateResult> {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, teamId },
+    select: { id: true },
+  });
+  if (!project) return { ok: false, code: 'NOT_FOUND' };
+
+  const file = await prisma.projectFile.create({
+    data: {
+      projectId,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      size: input.data.length,
+      data: input.data,
+    },
+    select: { id: true, filename: true, mimeType: true, size: true, createdAt: true },
+  });
+  return {
+    ok: true,
+    file: {
+      id: file.id,
+      filename: file.filename,
+      mimeType: file.mimeType,
+      size: file.size,
+      createdAt: file.createdAt.toISOString(),
+    },
+  };
+}
+
+export type ProjectFileDeleteResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly code: 'NOT_FOUND' };
+
+export async function deleteProjectFile(
+  projectId: string,
+  teamId: string,
+  fileId: string,
+): Promise<ProjectFileDeleteResult> {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, teamId },
+    select: { id: true },
+  });
+  if (!project) return { ok: false, code: 'NOT_FOUND' };
+
+  const result = await prisma.projectFile.deleteMany({ where: { id: fileId, projectId } });
+  if (result.count === 0) return { ok: false, code: 'NOT_FOUND' };
+  return { ok: true };
+}
+
+/** Active project options for the shell global search (max 200, newest first). */
 export async function listProjectOptions(
   teamId: string,
 ): Promise<Array<{ readonly id: string; readonly name: string }>> {

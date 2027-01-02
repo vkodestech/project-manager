@@ -1,17 +1,24 @@
 /**
- * Aturan keanggotaan tim (murni, tanpa I/O).
+ * Team membership rules (pure, no I/O).
  *
- * Invarian utama: sebuah tim wajib memiliki minimal satu ADMIN. Karena itu:
- * - ADMIN terakhir tidak boleh keluar dari tim.
- * - ADMIN terakhir tidak boleh dihapus (oleh dirinya sendiri maupun admin lain).
- * - ADMIN terakhir tidak boleh diturunkan menjadi MEMBER.
- * Untuk berpindah admin, promosikan anggota lain menjadi ADMIN terlebih dahulu
- * (changeMemberRole(..., 'ADMIN')), baru kemudian admin lama boleh keluar.
+ * Main invariant: a team must have at least one ADMIN. Therefore:
+ * - The last ADMIN may not leave the team.
+ * - The last ADMIN may not be removed (by themselves or by another admin).
+ * - The last ADMIN may not be demoted to MEMBER.
+ * To transfer admin, promote another member to ADMIN first
+ * (changeMemberRole(..., 'ADMIN')), then the old admin may leave.
  *
- * Fungsi di sini hanya memutuskan kebijakan. Penulisan ke database harus
- * membungkus cek + update dalam satu transaksi agar dua admin yang keluar
- * bersamaan tidak lolos berdua (lihat catatan di README).
+ * The functions here only decide policy. Writes to the database must wrap the
+ * check + update in a single transaction so two admins leaving at the same time
+ * cannot both succeed (see the note in the README).
  */
+
+import {
+  AuthValidationError,
+  validateEmail,
+  validateName,
+  validatePassword,
+} from './auth';
 
 export type TeamRole = 'ADMIN' | 'MEMBER';
 
@@ -31,13 +38,13 @@ export type TeamMutationResult =
   | { readonly ok: false; readonly code: TeamPolicyErrorCode; readonly message: string };
 
 export const TEAM_POLICY_MESSAGES = {
-  NOT_A_MEMBER: 'Pengguna bukan anggota tim ini.',
+  NOT_A_MEMBER: 'User is not a member of this team.',
   LAST_ADMIN_LEAVE:
-    'Admin terakhir tidak dapat keluar dari tim. Promosikan anggota lain menjadi admin terlebih dahulu.',
+    'The last admin cannot leave the team. Promote another member to admin first.',
   LAST_ADMIN_REMOVE:
-    'Admin terakhir tidak dapat dihapus dari tim. Promosikan anggota lain menjadi admin terlebih dahulu.',
+    'The last admin cannot be removed from the team. Promote another member to admin first.',
   LAST_ADMIN_DEMOTE:
-    'Admin terakhir tidak dapat diturunkan perannya. Promosikan anggota lain menjadi admin terlebih dahulu.',
+    'The last admin cannot be demoted. Promote another member to admin first.',
 } as const;
 
 function countAdmins(members: readonly TeamMember[]): number {
@@ -60,7 +67,7 @@ function deny(code: TeamPolicyErrorCode, message: string): { allowed: false; cod
   return { allowed: false, code, message };
 }
 
-/** Apakah `userId` boleh keluar dari tim dengan komposisi anggota saat ini? */
+/** May `userId` leave the team with the current member composition? */
 export function canLeaveTeam(members: readonly TeamMember[], userId: string): TeamPolicyDecision {
   const member = findMember(members, userId);
   if (!member) {
@@ -73,8 +80,8 @@ export function canLeaveTeam(members: readonly TeamMember[], userId: string): Te
 }
 
 /**
- * Terapkan keluarnya `userId` dari daftar anggota. Mengembalikan daftar anggota
- * baru bila diizinkan, atau alasan penolakan tanpa mengubah input.
+ * Apply `userId` leaving the member list. Returns the new member list when
+ * allowed, or the denial reason without modifying the input.
  */
 export function leaveTeam(members: readonly TeamMember[], userId: string): TeamMutationResult {
   const decision = canLeaveTeam(members, userId);
@@ -85,9 +92,9 @@ export function leaveTeam(members: readonly TeamMember[], userId: string): TeamM
 }
 
 /**
- * Apakah `targetUserId` boleh dihapus dari tim? Berlaku juga untuk admin yang
- * menghapus dirinya sendiri (sama dengan keluar) dan admin yang menghapus admin
- * terakhir lainnya.
+ * May `targetUserId` be removed from the team? This also applies to an admin
+ * removing themselves (same as leaving) and an admin removing the last other
+ * admin.
  */
 export function canRemoveTeamMember(
   members: readonly TeamMember[],
@@ -114,7 +121,7 @@ export function removeTeamMember(
   return { ok: true, members: members.filter((member) => member.userId !== targetUserId) };
 }
 
-/* ---------- Validasi & slug tim (F3/onboarding) ---------- */
+/* ---------- Team validation & slug (F3/onboarding) ---------- */
 
 export const TEAM_NAME_MAX = 80;
 
@@ -123,19 +130,19 @@ export type TeamNameValidation =
   | { readonly ok: false; readonly message: string };
 
 export function validateTeamName(raw: unknown): TeamNameValidation {
-  if (typeof raw !== 'string') return { ok: false, message: 'Nama tim wajib diisi.' };
+  if (typeof raw !== 'string') return { ok: false, message: 'Team name is required.' };
   const name = raw.trim().replace(/\s+/g, ' ');
-  if (name.length === 0) return { ok: false, message: 'Nama tim wajib diisi.' };
+  if (name.length === 0) return { ok: false, message: 'Team name is required.' };
   if (name.length > TEAM_NAME_MAX) {
-    return { ok: false, message: `Nama tim maksimal ${TEAM_NAME_MAX} karakter.` };
+    return { ok: false, message: `Team name must be at most ${TEAM_NAME_MAX} characters.` };
   }
   return { ok: true, name };
 }
 
 /**
- * Dasar slug dari nama tim: huruf kecil, angka, tanda hubung. Bila nama tidak
- * menghasilkan karakter yang bisa dipakai (mis. hanya simbol), kembalikan
- * "tim". Service menambahkan akhiran acak agar unik.
+ * Base slug from the team name: lowercase letters, digits, hyphens. When the
+ * name produces no usable characters (e.g. only symbols), return "team". The
+ * service appends a random suffix to keep it unique.
  */
 export function teamSlugBase(name: string): string {
   const slug = name
@@ -146,12 +153,12 @@ export function teamSlugBase(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
     .replace(/-+$/g, '');
-  return slug.length > 0 ? slug : 'tim';
+  return slug.length > 0 ? slug : 'team';
 }
 
 /**
- * Ubah peran anggota (mis. promosikan MEMBER menjadi ADMIN untuk transfer
- * admin). Menolak menurunkan ADMIN terakhir menjadi MEMBER.
+ * Change a member's role (e.g. promote MEMBER to ADMIN to transfer admin).
+ * Refuses to demote the last ADMIN to MEMBER.
  */
 export function changeMemberRole(
   members: readonly TeamMember[],
@@ -174,4 +181,61 @@ export function changeMemberRole(
       member.userId === targetUserId ? { ...member, role: newRole } : { ...member },
     ),
   };
+}
+
+/* ---------- Add member manually (name, email, password) ---------- */
+
+export interface TeamMemberCreateInput {
+  readonly name: string;
+  readonly email: string;
+  readonly password: string;
+  readonly role: TeamRole;
+}
+
+export type TeamMemberCreateValidation =
+  | { readonly ok: true; readonly value: TeamMemberCreateInput }
+  | { readonly ok: false; readonly fields: Record<string, string> };
+
+/**
+ * Validate the manual "Add member" form: name (username), email, password,
+ * and role. Name/email/password rules are the same as account registration.
+ */
+export function validateTeamMemberCreate(
+  body: Record<string, unknown>,
+): TeamMemberCreateValidation {
+  const fields: Record<string, string> = {};
+  let name = '';
+  let email = '';
+  let password = '';
+
+  try {
+    name = validateName(body.name);
+  } catch (error) {
+    if (error instanceof AuthValidationError) fields.name = error.message;
+    else throw error;
+  }
+  try {
+    email = validateEmail(body.email);
+  } catch (error) {
+    if (error instanceof AuthValidationError) fields.email = error.message;
+    else throw error;
+  }
+  try {
+    password = validatePassword(body.password);
+  } catch (error) {
+    if (error instanceof AuthValidationError) fields.password = error.message;
+    else throw error;
+  }
+
+  let role: TeamRole | null = null;
+  if (body.role === 'ADMIN' || body.role === 'MEMBER') {
+    role = body.role;
+  } else {
+    fields.role = 'Role must be Admin or Member.';
+  }
+
+  if (Object.keys(fields).length > 0 || role === null) {
+    return { ok: false, fields };
+  }
+  return { ok: true, value: { name, email, password, role } };
 }

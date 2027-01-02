@@ -2,43 +2,43 @@ import { describe, expect, it } from 'vitest';
 import { firstParam, safeNextPath } from './safe-next';
 
 describe('safeNextPath', () => {
-  it('mengizinkan path internal beserta query dan hash', () => {
-    expect(safeNextPath('/undangan')).toBe('/undangan');
-    expect(safeNextPath(' /proyek?filter=aktif#atas ')).toBe('/proyek?filter=aktif#atas');
+  it('allows internal paths with query and hash', () => {
+    expect(safeNextPath('/invitation')).toBe('/invitation');
+    expect(safeNextPath(' /projects?filter=active#top ')).toBe('/projects?filter=active#top');
   });
 
-  it('menolak URL eksternal, protocol-relative, dan backslash', () => {
-    expect(safeNextPath('https://evil.example/undangan')).toBeNull();
-    expect(safeNextPath('//evil.example/undangan')).toBeNull();
+  it('rejects external URLs, protocol-relative URLs, and backslashes', () => {
+    expect(safeNextPath('https://evil.example/invitation')).toBeNull();
+    expect(safeNextPath('//evil.example/invitation')).toBeNull();
     expect(safeNextPath('/\\evil.example')).toBeNull();
     expect(safeNextPath('javascript:alert(1)')).toBeNull();
-    expect(safeNextPath('undangan')).toBeNull();
+    expect(safeNextPath('invitation')).toBeNull();
   });
 
-  it('menolak karakter kontrol dan nilai bukan string', () => {
-    expect(safeNextPath('/proyek\nSet-Cookie: x=1')).toBeNull();
-    expect(safeNextPath('/proyek\u0000')).toBeNull();
+  it('rejects control characters and non-string values', () => {
+    expect(safeNextPath('/projects\nSet-Cookie: x=1')).toBeNull();
+    expect(safeNextPath('/projects\u0000')).toBeNull();
     expect(safeNextPath(null)).toBeNull();
     expect(safeNextPath(undefined)).toBeNull();
-    expect(safeNextPath(['/proyek'])).toBeNull();
+    expect(safeNextPath(['/projects'])).toBeNull();
   });
 
-  it('menolak tujuan ke halaman masuk, daftar, dan API agar tidak terjadi loop', () => {
-    expect(safeNextPath('/masuk')).toBeNull();
-    expect(safeNextPath('/masuk?next=/proyek')).toBeNull();
-    expect(safeNextPath('/daftar')).toBeNull();
+  it('rejects targets pointing to the sign-in, registration, and API pages to avoid loops', () => {
+    expect(safeNextPath('/login')).toBeNull();
+    expect(safeNextPath('/login?next=/projects')).toBeNull();
+    expect(safeNextPath('/register')).toBeNull();
     expect(safeNextPath('/api/teams')).toBeNull();
-    expect(safeNextPath('/api/invitations/terima')).toBeNull();
+    expect(safeNextPath('/api/invitations/accept')).toBeNull();
   });
 
-  it('menormalkan path sebelum memeriksa daftar tolak', () => {
-    expect(safeNextPath('/masuk/../undangan')).toBe('/undangan');
-    expect(safeNextPath('/undangan?next=%2Fmasuk')).toBe('/undangan?next=%2Fmasuk');
+  it('normalizes the path before checking the deny list', () => {
+    expect(safeNextPath('/login/../invitation')).toBe('/invitation');
+    expect(safeNextPath('/invitation?next=%2Flogin')).toBe('/invitation?next=%2Flogin');
   });
 });
 
 describe('firstParam', () => {
-  it('mengambil nilai pertama dari array dan string', () => {
+  it('takes the first value from an array or string', () => {
     expect(firstParam('abc')).toBe('abc');
     expect(firstParam(['abc', 'def'])).toBe('abc');
     expect(firstParam([])).toBeNull();

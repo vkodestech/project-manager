@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Backup harian PostgreSQL (format custom, dapat di-restore dengan pg_restore).
-# Pemakaian:
+# Daily PostgreSQL backup (custom format, restorable with pg_restore).
+# Usage:
 #   npm run backup:db
 #   BACKUP_DIR=/mnt/backup bash scripts/backup-db.sh
 #   BACKUP_KEEP=14 BACKUP_DIR=/mnt/backup bash scripts/backup-db.sh
-# Script ini membaca database (pg_dump) dan hanya menghapus arsip lama bila
-# BACKUP_KEEP diisi angka > 0 (menyimpan N arsip terbaru, menghapus sisanya).
+# This script reads the database (pg_dump) and only deletes old archives when
+# BACKUP_KEEP is set to a number > 0 (keeps the N newest archives, deletes the rest).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,17 +14,17 @@ if [[ -z "${DATABASE_URL:-}" && -f "$ROOT/.env" ]]; then
   DATABASE_URL="$(grep -E '^DATABASE_URL=' "$ROOT/.env" | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
 fi
 if [[ -z "${DATABASE_URL:-}" ]]; then
-  echo "DATABASE_URL wajib diisi (environment atau .env)" >&2
+  echo "DATABASE_URL is required (environment or .env)" >&2
   exit 1
 fi
 
-# Prisma memakai parameter `?schema=public` yang tidak dikenal pg_dump.
+# Prisma uses the `?schema=public` parameter, which pg_dump does not recognize.
 PG_URL="$(DATABASE_URL="$DATABASE_URL" node -e 'const u = new URL(process.env.DATABASE_URL); u.searchParams.delete("schema"); process.stdout.write(u.toString());')"
 
 BACKUP_DIR="${BACKUP_DIR:-$ROOT/backups}"
 BACKUP_KEEP="${BACKUP_KEEP:-0}"
 if ! [[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]]; then
-  echo "BACKUP_KEEP harus bilangan bulat >= 0" >&2
+  echo "BACKUP_KEEP must be an integer >= 0" >&2
   exit 1
 fi
 mkdir -p "$BACKUP_DIR"
@@ -43,7 +43,7 @@ pg_dump "$PG_URL" \
   --compress=6 \
   --file="$TMP"
 
-# Pastikan arsip dapat dibaca pg_restore sebelum dinyatakan berhasil.
+# Ensure the archive can be read by pg_restore before declaring success.
 pg_restore --list "$TMP" >/dev/null
 mv "$TMP" "$FILE"
 trap - ERR
@@ -53,7 +53,7 @@ if command -v sha256sum >/dev/null 2>&1; then
   (cd "$BACKUP_DIR" && sha256sum "$BASE" > "${BASE}.sha256")
 fi
 
-# Rotasi opsional: hanya aktif bila BACKUP_KEEP > 0.
+# Optional rotation: only active when BACKUP_KEEP > 0.
 if (( BACKUP_KEEP > 0 )); then
   mapfile -t ARCHIVES < <(
     find "$BACKUP_DIR" -maxdepth 1 -type f -name 'project_manager_*.dump' -printf '%T@ %p\n' \
@@ -63,7 +63,7 @@ if (( BACKUP_KEEP > 0 )); then
   if (( ${#ARCHIVES[@]} > BACKUP_KEEP )); then
     for OLD in "${ARCHIVES[@]:$BACKUP_KEEP}"; do
       rm -f -- "$OLD" "${OLD}.sha256"
-      echo "Rotasi: hapus $(basename "$OLD")"
+      echo "Rotation: removing $(basename "$OLD")"
     done
   fi
 fi

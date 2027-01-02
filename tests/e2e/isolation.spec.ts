@@ -22,7 +22,7 @@ import {
   type TeamRef,
 } from './helpers';
 
-test.describe('Isolasi antar-tim (syarat rilis)', () => {
+test.describe('Cross-team isolation (release requirement)', () => {
   const userIds: string[] = [];
   const teamIds: string[] = [];
 
@@ -37,20 +37,20 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
   let commentId: string;
 
   test.beforeAll(async () => {
-    admin = await registerUser('Admin Isolasi');
-    member = await registerUser('Member Isolasi');
-    outsider = await registerUser('Outsider Isolasi');
+    admin = await registerUser('Isolation Admin');
+    member = await registerUser('Isolation Member');
+    outsider = await registerUser('Isolation Outsider');
     userIds.push(admin.id, member.id, outsider.id);
 
-    teamA = await createTeam(admin.cookie, uniqueName('Tim Alfa'));
-    teamB = await createTeam(outsider.cookie, uniqueName('Tim Beta'));
+    teamA = await createTeam(admin.cookie, uniqueName('Alpha Team'));
+    teamB = await createTeam(outsider.cookie, uniqueName('Beta Team'));
     teamIds.push(teamA.id, teamB.id);
     await addMembership(teamA.id, member.id, 'MEMBER');
 
-    project = await createProject(admin.cookie, teamA.id, uniqueName('Proyek Rahasia Alfa'));
-    task = await createTask(admin.cookie, teamA.id, project.id, uniqueName('Tugas Rahasia Alfa'));
-    itemId = await createChecklistItem(admin.cookie, teamA.id, task.id, 'Item rahasia');
-    commentId = await createComment(admin.cookie, teamA.id, task.id, 'Komentar rahasia');
+    project = await createProject(admin.cookie, teamA.id, uniqueName('Alpha Secret Project'));
+    task = await createTask(admin.cookie, teamA.id, project.id, uniqueName('Alpha Secret Task'));
+    itemId = await createChecklistItem(admin.cookie, teamA.id, task.id, 'Secret item');
+    commentId = await createComment(admin.cookie, teamA.id, task.id, 'Secret comment');
   });
 
   test.afterAll(async () => {
@@ -58,25 +58,25 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     await closeDb();
   });
 
-  test('API: pengguna tim lain ditolak 404 di seluruh resource tim A', async () => {
+  test('API: another team\'s user gets 404 across all team A resources', async () => {
     const outsiderSession = withTeam(outsider.cookie, teamB.id);
     const checks: Array<[string, string, unknown?]> = [
       ['GET', `/api/projects/${project.id}`],
-      ['PATCH', `/api/projects/${project.id}`, { name: 'Diambil alih' }],
-      ['POST', `/api/projects/${project.id}/arsip`, {}],
-      ['POST', `/api/projects/${project.id}/pulihkan`, {}],
+      ['PATCH', `/api/projects/${project.id}`, { name: 'Taken over' }],
+      ['POST', `/api/projects/${project.id}/archive`, {}],
+      ['POST', `/api/projects/${project.id}/restore`, {}],
       ['GET', `/api/projects/${project.id}/tasks`],
-      ['POST', `/api/projects/${project.id}/tasks`, { title: 'Tugas penyusup' }],
-      ['PATCH', `/api/tasks/${task.id}`, { title: 'Diubah penyusup' }],
+      ['POST', `/api/projects/${project.id}/tasks`, { title: 'Intruder task' }],
+      ['PATCH', `/api/tasks/${task.id}`, { title: 'Changed by intruder' }],
       ['DELETE', `/api/tasks/${task.id}`],
-      ['POST', `/api/tasks/${task.id}/pindah`, { status: 'DONE', version: 1 }],
+      ['POST', `/api/tasks/${task.id}/move`, { status: 'DONE', version: 1 }],
       ['GET', `/api/tasks/${task.id}/checklist`],
-      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'Item penyusup' }],
+      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'Intruder item' }],
       ['PATCH', `/api/tasks/${task.id}/checklist/${itemId}`, { isDone: true }],
       ['DELETE', `/api/tasks/${task.id}/checklist/${itemId}`],
-      ['POST', `/api/tasks/${task.id}/checklist/urutkan`, { ids: [itemId] }],
+      ['POST', `/api/tasks/${task.id}/checklist/reorder`, { ids: [itemId] }],
       ['GET', `/api/tasks/${task.id}/comments`],
-      ['POST', `/api/tasks/${task.id}/comments`, { body: 'Komentar penyusup' }],
+      ['POST', `/api/tasks/${task.id}/comments`, { body: 'Intruder comment' }],
       ['DELETE', `/api/tasks/${task.id}/comments/${commentId}`],
     ];
 
@@ -94,15 +94,15 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     expect(board.text).not.toContain(task.title);
   });
 
-  test('API: tanpa sesi 401 dan mutasi tanpa Origin yang benar 403 CSRF_REJECTED', async () => {
+  test('API: no session returns 401 and mutations without the correct Origin return 403 CSRF_REJECTED', async () => {
     const noSession: Array<[string, string, unknown?]> = [
       ['GET', `/api/projects/${project.id}`],
       ['GET', `/api/projects/${project.id}/tasks`],
-      ['PATCH', `/api/tasks/${task.id}`, { title: 'Tanpa sesi' }],
+      ['PATCH', `/api/tasks/${task.id}`, { title: 'No session' }],
       ['GET', `/api/tasks/${task.id}/checklist`],
-      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'Tanpa sesi' }],
+      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'No session' }],
       ['GET', `/api/tasks/${task.id}/comments`],
-      ['POST', `/api/tasks/${task.id}/comments`, { body: 'Tanpa sesi' }],
+      ['POST', `/api/tasks/${task.id}/comments`, { body: 'No session' }],
       ['DELETE', `/api/tasks/${task.id}/comments/${commentId}`],
     ];
     for (const [method, urlPath, body] of noSession) {
@@ -112,8 +112,8 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
 
     const adminSession = withTeam(admin.cookie, teamA.id);
     const csrfCases: Array<[string, string, unknown, string | null]> = [
-      ['POST', `/api/tasks/${task.id}/comments`, { body: 'CSRF komentar' }, 'http://evil.example'],
-      ['POST', `/api/tasks/${task.id}/comments`, { body: 'CSRF tanpa origin' }, null],
+      ['POST', `/api/tasks/${task.id}/comments`, { body: 'CSRF comment' }, 'http://evil.example'],
+      ['POST', `/api/tasks/${task.id}/comments`, { body: 'CSRF without origin' }, null],
       ['POST', `/api/tasks/${task.id}/checklist`, { content: 'CSRF checklist' }, 'http://evil.example'],
       ['DELETE', `/api/tasks/${task.id}/comments/${commentId}`, undefined, null],
     ];
@@ -125,10 +125,10 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
 
     const intact = await api('GET', `/api/tasks/${task.id}/comments`, { cookie: adminSession });
     expect(intact.status).toBe(200);
-    expect(intact.text).toContain('Komentar rahasia');
+    expect(intact.text).toContain('Secret comment');
   });
 
-  test('Proyek arsip: MEMBER kehilangan akses, ADMIN baca-saja, mutasi 409 PROJECT_ARCHIVED', async () => {
+  test('Archived project: MEMBER loses access, ADMIN is read-only, mutations return 409 PROJECT_ARCHIVED', async () => {
     const adminSession = withTeam(admin.cookie, teamA.id);
     const memberSession = withTeam(member.cookie, teamA.id);
 
@@ -137,14 +137,14 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     expect(memberRead.status).toBe(200);
     expect(memberComments.status).toBe(200);
 
-    const memberArchive = await api('POST', `/api/projects/${project.id}/arsip`, {
+    const memberArchive = await api('POST', `/api/projects/${project.id}/archive`, {
       cookie: memberSession,
       body: {},
     });
     expect(memberArchive.status).toBe(403);
     expect(errorCode(memberArchive)).toBe('FORBIDDEN');
 
-    const archive = await api('POST', `/api/projects/${project.id}/arsip`, {
+    const archive = await api('POST', `/api/projects/${project.id}/archive`, {
       cookie: adminSession,
       body: {},
     });
@@ -164,37 +164,37 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     const adminComments = await api('GET', `/api/tasks/${task.id}/comments`, { cookie: adminSession });
     expect(adminChecklist.status).toBe(200);
     expect(adminComments.status).toBe(200);
-    expect(adminComments.text).toContain('Komentar rahasia');
+    expect(adminComments.text).toContain('Secret comment');
 
     const mutations: Array<[string, string, unknown?]> = [
-      ['PATCH', `/api/tasks/${task.id}`, { title: 'Ubah arsip' }],
-      ['POST', `/api/tasks/${task.id}/pindah`, { status: 'DONE', version: 1 }],
-      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'Item arsip' }],
+      ['PATCH', `/api/tasks/${task.id}`, { title: 'Edit archive' }],
+      ['POST', `/api/tasks/${task.id}/move`, { status: 'DONE', version: 1 }],
+      ['POST', `/api/tasks/${task.id}/checklist`, { content: 'Archive item' }],
       ['PATCH', `/api/tasks/${task.id}/checklist/${itemId}`, { isDone: true }],
       ['DELETE', `/api/tasks/${task.id}/checklist/${itemId}`],
-      ['POST', `/api/tasks/${task.id}/checklist/urutkan`, { ids: [itemId] }],
-      ['POST', `/api/tasks/${task.id}/comments`, { body: 'Komentar arsip' }],
+      ['POST', `/api/tasks/${task.id}/checklist/reorder`, { ids: [itemId] }],
+      ['POST', `/api/tasks/${task.id}/comments`, { body: 'Archive comment' }],
       ['DELETE', `/api/tasks/${task.id}/comments/${commentId}`],
     ];
     for (const [method, urlPath, body] of mutations) {
       const res = await api(method, urlPath, { cookie: adminSession, body });
-      expect(res.status, `admin arsip ${method} ${urlPath}`).toBe(409);
-      expect(errorCode(res), `admin arsip ${method} ${urlPath}`).toBe('PROJECT_ARCHIVED');
+      expect(res.status, `admin archive ${method} ${urlPath}`).toBe(409);
+      expect(errorCode(res), `admin archive ${method} ${urlPath}`).toBe('PROJECT_ARCHIVED');
     }
 
-    const restore = await api('POST', `/api/projects/${project.id}/pulihkan`, {
+    const restore = await api('POST', `/api/projects/${project.id}/restore`, {
       cookie: adminSession,
       body: {},
     });
     expect(restore.status).toBe(200);
   });
 
-  test('API: isolasi endpoint tim, undangan, dan notifikasi', async () => {
+  test('API: isolation of team, invitation, and notification endpoints', async () => {
     const adminSession = withTeam(admin.cookie, teamA.id);
     const memberSession = withTeam(member.cookie, teamA.id);
     const outsiderSession = withTeam(outsider.cookie, teamB.id);
 
-    const inviteeEmail = uniqueEmail('isolasi-undang');
+    const inviteeEmail = uniqueEmail('isolation-invite');
     const created = await api('POST', '/api/teams/invitations', {
       cookie: adminSession,
       body: { email: inviteeEmail, role: 'MEMBER' },
@@ -202,12 +202,12 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     expect(created.status).toBe(201);
     const invitation = (created.json as { invitation: { id: string } }).invitation;
 
-    // Member tim A tidak boleh memakai endpoint khusus admin.
+    // A team A member may not use admin-only endpoints.
     for (const [method, urlPath, body] of [
       ['GET', '/api/teams/invitations', undefined],
-      ['POST', '/api/teams/invitations', { email: uniqueEmail('tolak'), role: 'MEMBER' }],
-      ['POST', `/api/teams/invitations/${invitation.id}/batalkan`, {}],
-      ['POST', `/api/teams/invitations/${invitation.id}/kirim-ulang`, {}],
+      ['POST', '/api/teams/invitations', { email: uniqueEmail('reject'), role: 'MEMBER' }],
+      ['POST', `/api/teams/invitations/${invitation.id}/revoke`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/resend`, {}],
       ['PATCH', `/api/teams/members/${member.id}`, { role: 'ADMIN' }],
       ['DELETE', `/api/teams/members/${member.id}`, undefined],
     ] as Array<[string, string, unknown?]>) {
@@ -216,14 +216,14 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
       expect(errorCode(res), `member ${method} ${urlPath}`).toBe('FORBIDDEN');
     }
 
-    // Pengguna tim lain tidak melihat undangan tim A dan mendapat 404 untuk resource-nya.
+    // Another team's user does not see team A invitations and gets 404 for their resources.
     const outsiderList = await api('GET', '/api/teams/invitations', { cookie: outsiderSession });
     expect(outsiderList.status).toBe(200);
     expect(outsiderList.text).not.toContain(inviteeEmail);
 
     for (const [method, urlPath, body] of [
-      ['POST', `/api/teams/invitations/${invitation.id}/batalkan`, {}],
-      ['POST', `/api/teams/invitations/${invitation.id}/kirim-ulang`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/revoke`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/resend`, {}],
       ['PATCH', `/api/teams/members/${member.id}`, { role: 'ADMIN' }],
       ['DELETE', `/api/teams/members/${member.id}`, undefined],
     ] as Array<[string, string, unknown?]>) {
@@ -234,7 +234,7 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
       );
     }
 
-    const switchTeam = await api('POST', '/api/teams/aktif', {
+    const switchTeam = await api('POST', '/api/teams/active', {
       cookie: outsider.cookie,
       body: { teamId: teamA.id },
     });
@@ -242,7 +242,7 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     expect(errorCode(switchTeam)).toBe('TEAM_NOT_FOUND');
 
     const token = await waitForOutboxToken(inviteeEmail, 'invitation');
-    const acceptOutsider = await api('POST', '/api/invitations/terima', {
+    const acceptOutsider = await api('POST', '/api/invitations/accept', {
       cookie: outsider.cookie,
       body: { token },
     });
@@ -272,30 +272,30 @@ test.describe('Isolasi antar-tim (syarat rilis)', () => {
     expect(errorCode(csrfMember)).toBe('CSRF_REJECTED');
   });
 
-  test('UI: pengguna tim lain tidak dapat membuka halaman proyek/tugas tim A', async ({ browser }) => {
+  test('UI: another team\'s user cannot open team A project/task page', async ({ browser }) => {
     const outsiderContext = await browser.newContext();
     const outsiderPage = await outsiderContext.newPage();
     await loginViaUi(outsiderPage, outsider.email);
 
-    const projectRes = await outsiderPage.goto(`/proyek/${project.id}`);
+    const projectRes = await outsiderPage.goto(`/projects/${project.id}`);
     expect(projectRes?.status()).toBe(404);
     expect(await outsiderPage.locator('body').innerText()).not.toContain(project.name);
 
-    const taskRes = await outsiderPage.goto(`/proyek/${project.id}/tugas/${task.id}`);
+    const taskRes = await outsiderPage.goto(`/projects/${project.id}/tasks/${task.id}`);
     expect(taskRes?.status()).toBe(404);
     expect(await outsiderPage.locator('body').innerText()).not.toContain(task.title);
 
-    await outsiderPage.goto('/proyek');
+    await outsiderPage.goto('/projects');
     expect(await outsiderPage.locator('body').innerText()).not.toContain(project.name);
     await outsiderContext.close();
 
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
     await loginViaUi(adminPage, admin.email);
-    await adminPage.goto('/proyek');
+    await adminPage.goto('/projects');
     await expect(adminPage.getByRole('link', { name: project.name })).toBeVisible();
     await adminPage.getByRole('link', { name: project.name }).click();
-    await adminPage.waitForURL(`**/proyek/${project.id}`);
+    await adminPage.waitForURL(`**/projects/${project.id}`);
     await expect(adminPage.locator('h1')).toHaveText(project.name);
     await adminContext.close();
   });

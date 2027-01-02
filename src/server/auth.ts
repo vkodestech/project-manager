@@ -17,8 +17,8 @@ export interface AuthUser {
 function baseCookieOptions() {
   return {
     httpOnly: true,
-    // Produksi wajib HTTPS; di development lokal (http://localhost) Secure
-    // dimatikan agar cookie tetap terkirim.
+    // Production requires HTTPS; in local development (http://localhost) Secure
+    // is disabled so the cookie is still sent.
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax' as const,
     path: '/',
@@ -78,16 +78,20 @@ export async function revokeSessionByToken(token: string, now: Date = new Date()
   });
 }
 
-/** Baca pengguna dari cookie sesi (validasi ke database, bukan sekadar cek cookie). */
-export async function getCurrentUser(): Promise<AuthUser | null> {
+export async function getCurrentSessionToken(): Promise<string | null> {
   const store = await cookies();
-  const token = store.get(SESSION_COOKIE_NAME)?.value;
+  return store.get(SESSION_COOKIE_NAME)?.value ?? null;
+}
+
+/** Read the user from the session cookie (validated against the database, not just a cookie check). */
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  const token = await getCurrentSessionToken();
   if (!token) return null;
   return getUserBySessionToken(token);
 }
 
 export async function requireUser(): Promise<AuthUser> {
   const user = await getCurrentUser();
-  if (!user) redirect('/masuk');
+  if (!user) redirect('/login');
   return user;
 }

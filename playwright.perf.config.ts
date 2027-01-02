@@ -7,8 +7,8 @@ const systemChrome =
   (!process.env.CI && existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 
 /**
- * Konfigurasi uji performa Board 200 tugas (PRD 11.3).
- * Jalankan lewat `npm run test:perf` (build produksi + server port 3100).
+ * Performance test configuration for a 200-task Board (PRD 11.3).
+ * Run `npm run test:perf` (production build + server on port 3100).
  */
 export default defineConfig({
   testDir: './tests/perf',
@@ -19,7 +19,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL,
-    locale: 'id-ID',
+    locale: 'en-GB',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: systemChrome

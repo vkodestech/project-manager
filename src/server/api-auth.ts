@@ -9,13 +9,13 @@ export type ApiAuthResult =
   | { readonly ok: true; readonly user: AuthUser }
   | { readonly ok: false; readonly response: NextResponse };
 
-/** Wajib sesi login untuk route API. Mengembalikan 401 generik bila tidak ada sesi. */
+/** Requires a signed-in session for API routes. Returns a generic 401 when there is no session. */
 export async function requireApiUser(): Promise<ApiAuthResult> {
   const user = await getCurrentUser();
   if (!user) {
     return {
       ok: false,
-      response: jsonError(401, 'UNAUTHENTICATED', 'Sesi tidak valid. Silakan masuk kembali.'),
+      response: jsonError(401, 'UNAUTHENTICATED', 'Session is invalid. Please sign in again.'),
     };
   }
   return { ok: true, user };
@@ -31,8 +31,9 @@ export type ApiTeamResult =
   | { readonly ok: false; readonly response: NextResponse };
 
 /**
- * Wajib sesi login DAN tim aktif yang valid. Sumber daya hanya boleh disentuh
- * bila berada di tim aktif (isolasi antar-tim); cookie `pm_team` asing → 404.
+ * Requires a signed-in session AND a valid active team. Resources may only be
+ * touched when they belong to the active team (cross-team isolation); a foreign
+ * `pm_team` cookie → 404.
  */
 export async function requireApiTeam(): Promise<ApiTeamResult> {
   const auth = await requireApiUser();
@@ -41,7 +42,7 @@ export async function requireApiTeam(): Promise<ApiTeamResult> {
   if (!active) {
     return {
       ok: false,
-      response: jsonError(404, 'TEAM_NOT_FOUND', 'Tim tidak ditemukan.'),
+      response: jsonError(404, 'TEAM_NOT_FOUND', 'Team not found.'),
     };
   }
   return {

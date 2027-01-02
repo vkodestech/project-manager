@@ -8,6 +8,7 @@ import {
   errorCode,
   expectAxeClean,
   expireInvitationsByEmail,
+  loginUser,
   loginViaUi,
   registerUser,
   uniqueEmail,
@@ -29,13 +30,13 @@ async function invite(
     body: { email, role },
   });
   if (res.status !== 201) {
-    throw new Error(`undang gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`invite failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const invitation = (res.json as { invitation: { id: string; email: string } }).invitation;
   return invitation;
 }
 
-test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
+test.describe('Team members & invitations (F4) + team endpoint isolation', () => {
   const userIds: string[] = [];
   const teamIds: string[] = [];
 
@@ -46,12 +47,12 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
   let teamB: TeamRef;
 
   test.beforeAll(async () => {
-    admin = await registerUser('Admin Tim A');
-    member = await registerUser('Member Tim A');
-    outsider = await registerUser('Admin Tim B');
+    admin = await registerUser('Team A Admin');
+    member = await registerUser('Team A Member');
+    outsider = await registerUser('Team B Admin');
     userIds.push(admin.id, member.id, outsider.id);
-    teamA = await createTeam(admin.cookie, uniqueName('Tim Alfa Anggota'));
-    teamB = await createTeam(outsider.cookie, uniqueName('Tim Beta Anggota'));
+    teamA = await createTeam(admin.cookie, uniqueName('Alpha Members Team'));
+    teamB = await createTeam(outsider.cookie, uniqueName('Beta Members Team'));
     teamIds.push(teamA.id, teamB.id);
     await addMembership(teamA.id, member.id, 'MEMBER');
   });
@@ -61,20 +62,20 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     await closeDb();
   });
 
-  test('API: isolasi endpoint tim, undangan, notifikasi, dan CSRF', async () => {
+  test('API: isolation of team, invitation, notification endpoints and CSRF', async () => {
     const adminSession = withTeam(admin.cookie, teamA.id);
     const memberSession = withTeam(member.cookie, teamA.id);
     const outsiderSession = withTeam(outsider.cookie, teamB.id);
 
-    const inviteeEmail = uniqueEmail('isolasi-undang');
+    const inviteeEmail = uniqueEmail('isolation-invite');
     const invitation = await invite(admin.cookie, teamA.id, inviteeEmail);
 
-    // Member tim A tidak boleh memakai endpoint khusus admin.
+    // Team A members may not use admin-only endpoints.
     const memberChecks: Array<[string, string, unknown?]> = [
       ['GET', '/api/teams/invitations'],
-      ['POST', '/api/teams/invitations', { email: uniqueEmail('tolak'), role: 'MEMBER' }],
-      ['POST', `/api/teams/invitations/${invitation.id}/batalkan`, {}],
-      ['POST', `/api/teams/invitations/${invitation.id}/kirim-ulang`, {}],
+      ['POST', '/api/teams/invitations', { email: uniqueEmail('reject'), role: 'MEMBER' }],
+      ['POST', `/api/teams/invitations/${invitation.id}/revoke`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/resend`, {}],
       ['PATCH', `/api/teams/members/${member.id}`, { role: 'ADMIN' }],
       ['DELETE', `/api/teams/members/${member.id}`],
     ];
@@ -84,14 +85,14 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       expect(errorCode(res), `member ${method} ${urlPath}`).toBe('FORBIDDEN');
     }
 
-    // Pengguna tim lain tidak melihat undangan tim A dan tidak bisa menyentuh resource-nya.
+    // Another team's user does not see team A invitations and cannot touch their resources.
     const outsiderList = await api('GET', '/api/teams/invitations', { cookie: outsiderSession });
     expect(outsiderList.status).toBe(200);
     expect(outsiderList.text).not.toContain(inviteeEmail);
 
     const outsiderChecks: Array<[string, string, unknown?]> = [
-      ['POST', `/api/teams/invitations/${invitation.id}/batalkan`, {}],
-      ['POST', `/api/teams/invitations/${invitation.id}/kirim-ulang`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/revoke`, {}],
+      ['POST', `/api/teams/invitations/${invitation.id}/resend`, {}],
       ['PATCH', `/api/teams/members/${member.id}`, { role: 'ADMIN' }],
       ['DELETE', `/api/teams/members/${member.id}`],
     ];
@@ -103,24 +104,24 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       );
     }
 
-    // Tidak bisa memilih tim yang bukan keanggotaannya.
-    const switchTeam = await api('POST', '/api/teams/aktif', {
+    // Cannot select a team the user does not belong to.
+    const switchTeam = await api('POST', '/api/teams/active', {
       cookie: outsider.cookie,
       body: { teamId: teamA.id },
     });
     expect(switchTeam.status).toBe(404);
     expect(errorCode(switchTeam)).toBe('TEAM_NOT_FOUND');
 
-    // Undangan tim A tidak bisa diterima akun dengan email lain.
+    // A team A invitation cannot be accepted by an account with a different email.
     const token = await waitForOutboxToken(inviteeEmail, 'invitation');
-    const acceptOutsider = await api('POST', '/api/invitations/terima', {
+    const acceptOutsider = await api('POST', '/api/invitations/accept', {
       cookie: outsider.cookie,
       body: { token },
     });
     expect(acceptOutsider.status).toBe(403);
     expect(errorCode(acceptOutsider)).toBe('EMAIL_MISMATCH');
 
-    // Notifikasi butuh sesi.
+    // Notifications require a session.
     const noSession = await api('GET', '/api/notifications');
     expect(noSession.status).toBe(401);
     expect(errorCode(noSession)).toBe('UNAUTHENTICATED');
@@ -128,7 +129,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(notifications.status).toBe(200);
     expect((notifications.json as { items?: unknown[] }).items).toEqual([]);
 
-    // Mutasi tim tanpa Origin ditolak CSRF.
+    // Team mutations without Origin are rejected by CSRF protection.
     const csrfInvite = await api('POST', '/api/teams/invitations', {
       cookie: adminSession,
       body: { email: uniqueEmail('csrf'), role: 'MEMBER' },
@@ -145,17 +146,106 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(errorCode(csrfMember)).toBe('CSRF_REJECTED');
   });
 
-  test('API: siklus undangan — normalisasi email, kirim ulang, batalkan, kedaluwarsa, sekali pakai', async () => {
-    const adminE = await registerUser('Admin Tim E');
-    const invitee1 = await registerUser('Undangan Satu');
-    const invitee2 = await registerUser('Undangan Dua');
-    const invitee3 = await registerUser('Undangan Tiga');
+  test('API: direct add member — admin only, validation, unique email, and sign in', async () => {
+    const adminH = await registerUser('Direct Add Admin');
+    const existingH = await registerUser('Already Registered');
+    userIds.push(adminH.id, existingH.id);
+    const teamH = await createTeam(adminH.cookie, uniqueName('Direct Add Team'));
+    teamIds.push(teamH.id);
+    const adminSession = withTeam(adminH.cookie, teamH.id);
+
+    const newEmail = uniqueEmail('direct-add');
+    const newName = uniqueName('Direct Member');
+    const newPassword = 'NewPassword12345!';
+    const validBody = {
+      name: newName,
+      email: newEmail.toUpperCase(),
+      password: newPassword,
+      role: 'MEMBER',
+    };
+
+    // Only admins may add members.
+    const memberAttempt = await api('POST', '/api/teams/members', {
+      cookie: withTeam(member.cookie, teamA.id),
+      body: validBody,
+    });
+    expect(memberAttempt.status).toBe(403);
+    expect(errorCode(memberAttempt)).toBe('FORBIDDEN');
+
+    // Mutations without Origin are rejected by CSRF protection.
+    const csrfAttempt = await api('POST', '/api/teams/members', {
+      cookie: adminSession,
+      body: validBody,
+      origin: null,
+    });
+    expect(csrfAttempt.status).toBe(403);
+    expect(errorCode(csrfAttempt)).toBe('CSRF_REJECTED');
+
+    // Field validation returns 422 with per-field details.
+    const invalid = await api('POST', '/api/teams/members', {
+      cookie: adminSession,
+      body: { name: '', email: 'not-an-email', password: 'short', role: 'OWNER' },
+    });
+    expect(invalid.status).toBe(422);
+    expect(errorCode(invalid)).toBe('VALIDATION_ERROR');
+    const invalidFields = (invalid.json as { error?: { fields?: Record<string, string> } }).error
+      ?.fields;
+    expect(Object.keys(invalidFields ?? {}).sort()).toEqual(['email', 'name', 'password', 'role']);
+
+    // Success: the new account is created and immediately becomes a team member.
+    const created = await api('POST', '/api/teams/members', {
+      cookie: adminSession,
+      body: validBody,
+    });
+    expect(created.status).toBe(201);
+    const memberBody = (
+      created.json as {
+        member: { userId: string; name: string; email: string; role: string };
+      }
+    ).member;
+    userIds.push(memberBody.userId);
+    expect(memberBody.name).toBe(newName);
+    expect(memberBody.email).toBe(newEmail);
+    expect(memberBody.role).toBe('MEMBER');
+    expect(created.text).not.toContain(newPassword);
+    expect(created.text).not.toContain('passwordHash');
+
+    // The password set by the admin works for sign-in and the team is immediately active.
+    const addedSession = await loginUser(newEmail, newPassword);
+    expect(addedSession.id).toBe(memberBody.userId);
+    const teams = await api('GET', '/api/teams', { cookie: addedSession.cookie });
+    expect(teams.status).toBe(200);
+    expect(teams.text).toContain(teamH.name);
+
+    // An email that is already a member of this team is rejected with ALREADY_MEMBER.
+    const alreadyMember = await api('POST', '/api/teams/members', {
+      cookie: adminSession,
+      body: { ...validBody, email: adminH.email },
+    });
+    expect(alreadyMember.status).toBe(409);
+    expect(errorCode(alreadyMember)).toBe('ALREADY_MEMBER');
+
+    // A registered email that is not a team member is rejected with EMAIL_TAKEN.
+    const taken = await api('POST', '/api/teams/members', {
+      cookie: adminSession,
+      body: { ...validBody, email: existingH.email },
+    });
+    expect(taken.status).toBe(409);
+    expect(errorCode(taken)).toBe('EMAIL_TAKEN');
+    expect(taken.text).toContain('invitation');
+  });
+
+  test('API: invitation lifecycle — email normalization, resend, revoke, expire, single use', async () => {
+    const adminE = await registerUser('Team E Admin');
+    const invitee1 = await registerUser('Invitee One');
+    const invitee2 = await registerUser('Invitee Two');
+    const invitee3 = await registerUser('Invitee Three');
     userIds.push(adminE.id, invitee1.id, invitee2.id, invitee3.id);
-    const teamE = await createTeam(adminE.cookie, uniqueName('Tim Undangan'));
+    const teamE = await createTeam(adminE.cookie, uniqueName('Invitation Team'));
     teamIds.push(teamE.id);
     const adminSession = withTeam(adminE.cookie, teamE.id);
 
-    // Normalisasi email + kirim email.
+    // Email normalization + sends an email.
     const created = await api('POST', '/api/teams/invitations', {
       cookie: adminSession,
       body: { email: `  ${invitee1.email.toUpperCase()}  `, role: 'MEMBER' },
@@ -172,7 +262,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
 
     const token1 = await waitForOutboxToken(invitee1.email, 'invitation');
 
-    const preview = await api('POST', '/api/invitations/lihat', {
+    const preview = await api('POST', '/api/invitations/lookup', {
       cookie: invitee1.cookie,
       body: { token: token1 },
     });
@@ -187,7 +277,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(previewInv.status).toBe('PENDING');
     expect(previewInv.emailMatch).toBe(true);
 
-    const previewOther = await api('POST', '/api/invitations/lihat', {
+    const previewOther = await api('POST', '/api/invitations/lookup', {
       cookie: invitee2.cookie,
       body: { token: token1 },
     });
@@ -196,7 +286,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       false,
     );
 
-    // Undangan ganda untuk email yang sama ditolak.
+    // A duplicate invitation for the same email is rejected.
     const duplicate = await api('POST', '/api/teams/invitations', {
       cookie: adminSession,
       body: { email: invitee1.email, role: 'MEMBER' },
@@ -204,8 +294,8 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(duplicate.status).toBe(409);
     expect(errorCode(duplicate)).toBe('INVITATION_EXISTS');
 
-    // Kirim ulang: token lama tidak berlaku.
-    const resend = await api('POST', `/api/teams/invitations/${createdBody.invitation.id}/kirim-ulang`, {
+    // Resend: the old token becomes invalid.
+    const resend = await api('POST', `/api/teams/invitations/${createdBody.invitation.id}/resend`, {
       cookie: adminSession,
       body: {},
     });
@@ -218,23 +308,23 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     const token2 = await waitForOutboxToken(invitee1.email, 'invitation', token1);
     expect(token2).not.toBe(token1);
 
-    const oldToken = await api('POST', '/api/invitations/terima', {
+    const oldToken = await api('POST', '/api/invitations/accept', {
       cookie: invitee1.cookie,
       body: { token: token1 },
     });
     expect(oldToken.status).toBe(409);
     expect(errorCode(oldToken)).toBe('INVITATION_REVOKED');
 
-    // Terima undangan dengan email yang salah ditolak.
-    const wrongEmail = await api('POST', '/api/invitations/terima', {
+    // Accepting with the wrong email is rejected.
+    const wrongEmail = await api('POST', '/api/invitations/accept', {
       cookie: invitee2.cookie,
       body: { token: token2 },
     });
     expect(wrongEmail.status).toBe(403);
     expect(errorCode(wrongEmail)).toBe('EMAIL_MISMATCH');
 
-    // Terima dengan email yang benar: langsung menjadi anggota.
-    const accepted = await api('POST', '/api/invitations/terima', {
+    // Accepting with the correct email: immediately becomes a member.
+    const accepted = await api('POST', '/api/invitations/accept', {
       cookie: invitee1.cookie,
       body: { token: token2 },
     });
@@ -254,7 +344,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     });
     expect(access.status).toBe(200);
 
-    const reuse = await api('POST', '/api/invitations/terima', {
+    const reuse = await api('POST', '/api/invitations/accept', {
       cookie: invitee1.cookie,
       body: { token: token2 },
     });
@@ -263,7 +353,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
 
     const revokeAccepted = await api(
       'POST',
-      `/api/teams/invitations/${resent.invitation.id}/batalkan`,
+      `/api/teams/invitations/${resent.invitation.id}/revoke`,
       { cookie: adminSession, body: {} },
     );
     expect(revokeAccepted.status).toBe(409);
@@ -271,7 +361,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
 
     const resendAccepted = await api(
       'POST',
-      `/api/teams/invitations/${resent.invitation.id}/kirim-ulang`,
+      `/api/teams/invitations/${resent.invitation.id}/resend`,
       { cookie: adminSession, body: {} },
     );
     expect(resendAccepted.status).toBe(409);
@@ -284,28 +374,28 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(inviteMember.status).toBe(409);
     expect(errorCode(inviteMember)).toBe('ALREADY_MEMBER');
 
-    // Batalkan undangan.
+    // Cancel an invitation.
     const inv2 = await invite(adminE.cookie, teamE.id, invitee2.email);
     const token3 = await waitForOutboxToken(invitee2.email, 'invitation');
-    const revoke = await api('POST', `/api/teams/invitations/${inv2.id}/batalkan`, {
+    const revoke = await api('POST', `/api/teams/invitations/${inv2.id}/revoke`, {
       cookie: adminSession,
       body: {},
     });
     expect(revoke.status).toBe(200);
-    const revokeAgain = await api('POST', `/api/teams/invitations/${inv2.id}/batalkan`, {
+    const revokeAgain = await api('POST', `/api/teams/invitations/${inv2.id}/revoke`, {
       cookie: adminSession,
       body: {},
     });
     expect(revokeAgain.status).toBe(200);
 
-    const acceptRevoked = await api('POST', '/api/invitations/terima', {
+    const acceptRevoked = await api('POST', '/api/invitations/accept', {
       cookie: invitee2.cookie,
       body: { token: token3 },
     });
     expect(acceptRevoked.status).toBe(409);
     expect(errorCode(acceptRevoked)).toBe('INVITATION_REVOKED');
 
-    const resendRevoked = await api('POST', `/api/teams/invitations/${inv2.id}/kirim-ulang`, {
+    const resendRevoked = await api('POST', `/api/teams/invitations/${inv2.id}/resend`, {
       cookie: adminSession,
       body: {},
     });
@@ -315,12 +405,12 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     const listAfterRevoke = await api('GET', '/api/teams/invitations', { cookie: adminSession });
     expect(listAfterRevoke.text).not.toContain(invitee2.email);
 
-    // Undangan kedaluwarsa.
+    // Expired invitation.
     const inv3 = await invite(adminE.cookie, teamE.id, invitee3.email);
     const token4 = await waitForOutboxToken(invitee3.email, 'invitation');
     await expireInvitationsByEmail(invitee3.email);
 
-    const previewExpired = await api('POST', '/api/invitations/lihat', {
+    const previewExpired = await api('POST', '/api/invitations/lookup', {
       cookie: invitee3.cookie,
       body: { token: token4 },
     });
@@ -329,47 +419,47 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       (previewExpired.json as { invitation: { status: string } }).invitation.status,
     ).toBe('EXPIRED');
 
-    const acceptExpired = await api('POST', '/api/invitations/terima', {
+    const acceptExpired = await api('POST', '/api/invitations/accept', {
       cookie: invitee3.cookie,
       body: { token: token4 },
     });
     expect(acceptExpired.status).toBe(410);
     expect(errorCode(acceptExpired)).toBe('INVITATION_EXPIRED');
 
-    const resendExpired = await api('POST', `/api/teams/invitations/${inv3.id}/kirim-ulang`, {
+    const resendExpired = await api('POST', `/api/teams/invitations/${inv3.id}/resend`, {
       cookie: adminSession,
       body: {},
     });
     expect(resendExpired.status).toBe(200);
     const token5 = await waitForOutboxToken(invitee3.email, 'invitation', token4);
     expect(token5).not.toBe(token4);
-    const acceptFresh = await api('POST', '/api/invitations/terima', {
+    const acceptFresh = await api('POST', '/api/invitations/accept', {
       cookie: invitee3.cookie,
       body: { token: token5 },
     });
     expect(acceptFresh.status).toBe(200);
 
-    // Validasi email tidak valid.
+    // Invalid email validation.
     const invalid = await api('POST', '/api/teams/invitations', {
       cookie: adminSession,
-      body: { email: 'bukan-email', role: 'MEMBER' },
+      body: { email: 'not-an-email', role: 'MEMBER' },
     });
     expect(invalid.status).toBe(422);
     expect(errorCode(invalid)).toBe('VALIDATION_ERROR');
   });
 
-  test('API: ubah peran, hapus anggota, keluar tim, admin terakhir ditolak', async () => {
-    const adminF = await registerUser('Admin Tim F');
-    const memberF = await registerUser('Member Tim F');
-    const memberF2 = await registerUser('Member Dua Tim F');
+  test('API: change role, delete member, leave team, last admin rejected', async () => {
+    const adminF = await registerUser('Team F Admin');
+    const memberF = await registerUser('Team F Member');
+    const memberF2 = await registerUser('Team F Second Member');
     userIds.push(adminF.id, memberF.id, memberF2.id);
-    const teamF = await createTeam(adminF.cookie, uniqueName('Tim Peran'));
+    const teamF = await createTeam(adminF.cookie, uniqueName('Role Team'));
     teamIds.push(teamF.id);
     await addMembership(teamF.id, memberF.id, 'MEMBER');
     await addMembership(teamF.id, memberF2.id, 'MEMBER');
     const adminSession = withTeam(adminF.cookie, teamF.id);
 
-    // Admin terakhir tidak boleh diturunkan/dihapus/keluar.
+    // The last admin may not be demoted, removed, or leave.
     const demoteLast = await api('PATCH', `/api/teams/members/${adminF.id}`, {
       cookie: adminSession,
       body: { role: 'MEMBER' },
@@ -383,7 +473,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(removeLast.status).toBe(409);
     expect(errorCode(removeLast)).toBe('LAST_ADMIN');
 
-    const leaveLast = await api('POST', '/api/teams/keluar', {
+    const leaveLast = await api('POST', '/api/teams/leave', {
       cookie: adminSession,
       body: {},
     });
@@ -406,14 +496,14 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       (promote.json as { member: { userId: string; role: string } }).member.role,
     ).toBe('ADMIN');
 
-    const missing = await api('PATCH', '/api/teams/members/tidak-ada', {
+    const missing = await api('PATCH', '/api/teams/members/does-not-exist', {
       cookie: adminSession,
       body: { role: 'ADMIN' },
     });
     expect(missing.status).toBe(404);
     expect(errorCode(missing)).toBe('MEMBER_NOT_FOUND');
 
-    const leave = await api('POST', '/api/teams/keluar', {
+    const leave = await api('POST', '/api/teams/leave', {
       cookie: adminSession,
       body: {},
     });
@@ -425,7 +515,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(afterLeave.status).toBe(404);
     expect(errorCode(afterLeave)).toBe('TEAM_NOT_FOUND');
 
-    // MemberF kini admin terakhir.
+    // memberF is now the last admin.
     const memberFSession = withTeam(memberF.cookie, teamF.id);
     const soleAdmin = await api('PATCH', `/api/teams/members/${memberF.id}`, {
       cookie: memberFSession,
@@ -449,15 +539,15 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(removeAgain.status).toBe(404);
     expect(errorCode(removeAgain)).toBe('MEMBER_NOT_FOUND');
 
-    // Member biasa boleh keluar dari tim.
-    const adminG = await registerUser('Admin Tim G');
-    const memberG = await registerUser('Member Tim G');
+    // Regular members may leave the team.
+    const adminG = await registerUser('Team G Admin');
+    const memberG = await registerUser('Team G Member');
     userIds.push(adminG.id, memberG.id);
-    const teamG = await createTeam(adminG.cookie, uniqueName('Tim Keluar'));
+    const teamG = await createTeam(adminG.cookie, uniqueName('Leave Team'));
     teamIds.push(teamG.id);
     await addMembership(teamG.id, memberG.id, 'MEMBER');
 
-    const memberLeave = await api('POST', '/api/teams/keluar', {
+    const memberLeave = await api('POST', '/api/teams/leave', {
       cookie: withTeam(memberG.cookie, teamG.id),
       body: {},
     });
@@ -468,7 +558,7 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     });
     expect(memberAfterLeave.status).toBe(404);
 
-    const adminOnlyLeave = await api('POST', '/api/teams/keluar', {
+    const adminOnlyLeave = await api('POST', '/api/teams/leave', {
       cookie: withTeam(adminG.cookie, teamG.id),
       body: {},
     });
@@ -476,11 +566,53 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     expect(errorCode(adminOnlyLeave)).toBe('LAST_ADMIN');
   });
 
-  test('UI: undang anggota, terima undangan, batalkan/kirim ulang, ubah peran, hapus, keluar', async ({
+  test('UI: add member directly with validation and already-member error', async ({ browser }) => {
+    const adminAdd = await registerUser('Direct Add UI Admin');
+    userIds.push(adminAdd.id);
+    const teamAdd = await createTeam(adminAdd.cookie, uniqueName('Direct Add UI Team'));
+    teamIds.push(teamAdd.id);
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await loginViaUi(page, adminAdd.email);
+    await page.goto('/members');
+    await expectAxeClean(page, 'members page');
+
+    await page.getByRole('button', { name: 'Add member', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText('Add member');
+
+    // An email that is already a team member shows a field error.
+    await dialog.locator('#add-name').fill('Duplicate Member');
+    await dialog.locator('#add-email').fill(adminAdd.email);
+    await dialog.locator('#add-password').fill('NewMemberPass123!');
+    await dialog.locator('#add-role').selectOption('MEMBER');
+    await dialog.getByRole('button', { name: 'Add member', exact: true }).click();
+    await expect(dialog.locator('#add-email-error')).toHaveText(
+      'This email is already a team member.',
+    );
+    await expect(dialog.locator('#add-email')).toHaveAttribute('aria-invalid', 'true');
+
+    // Fixing the email creates the account and adds the member immediately.
+    const newName = uniqueName('Direct UI Member');
+    const newEmail = uniqueEmail('direct-ui');
+    await dialog.locator('#add-name').fill(newName);
+    await dialog.locator('#add-email').fill(newEmail);
+    await dialog.getByRole('button', { name: 'Add member', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('li.member-row', { hasText: newEmail })).toBeVisible();
+    await context.close();
+
+    // The new member can sign in with the password set by the admin.
+    const added = await loginUser(newEmail, 'NewMemberPass123!');
+    expect(added.email).toBe(newEmail);
+  });
+
+  test('UI: invite member, accept invitation, resend/cancel, change role, delete, leave', async ({
     browser,
   }) => {
-    const invitee = await registerUser('Calon Anggota UI');
-    const mismatchUser = await registerUser('Bukan Penerima');
+    const invitee = await registerUser('UI Invitee Candidate');
+    const mismatchUser = await registerUser('Not the Recipient');
     const inviteeEmail = invitee.email;
     const resendEmail = uniqueEmail('ui-resend');
     const revokeEmail = uniqueEmail('ui-revoke');
@@ -489,68 +621,68 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
     await loginViaUi(adminPage, admin.email);
-    await adminPage.goto('/anggota');
-    await expectAxeClean(adminPage, 'halaman anggota');
+    await adminPage.goto('/members');
+    await expectAxeClean(adminPage, 'members page');
 
-    // Undang anggota lewat dialog.
-    await adminPage.getByRole('button', { name: 'Undang anggota' }).click();
-    const undangDialog = adminPage.locator('dialog[open]');
-    await expect(undangDialog).toContainText('Undang anggota');
-    await undangDialog.locator('#undang-email').fill(inviteeEmail);
-    await undangDialog.locator('#undang-peran').selectOption('MEMBER');
-    await undangDialog.getByRole('button', { name: 'Kirim undangan' }).click();
-    await expect(undangDialog).toBeHidden();
-    await expect(adminPage.locator('li.anggota-baris', { hasText: inviteeEmail })).toBeVisible();
+    // Invite a member through the dialog.
+    await adminPage.getByRole('button', { name: 'Invite member', exact: true }).click();
+    const inviteDialog = adminPage.locator('dialog[open]');
+    await expect(inviteDialog).toContainText('Invite member');
+    await inviteDialog.locator('#invite-email').fill(inviteeEmail);
+    await inviteDialog.locator('#invite-role').selectOption('MEMBER');
+    await inviteDialog.getByRole('button', { name: 'Send invitation', exact: true }).click();
+    await expect(inviteDialog).toBeHidden();
+    await expect(adminPage.locator('li.member-row', { hasText: inviteeEmail })).toBeVisible();
     const inviteToken = await waitForOutboxToken(inviteeEmail, 'invitation');
 
-    // Penerima membuka tautan undangan dan menerimanya.
+    // The recipient opens the invitation link and accepts it.
     const inviteeContext = await browser.newContext();
     const inviteePage = await inviteeContext.newPage();
     await loginViaUi(inviteePage, inviteeEmail);
-    await inviteePage.goto(`/undangan#token=${inviteToken}`);
-    await expect(inviteePage.locator('h1')).toHaveText('Undangan tim');
+    await inviteePage.goto(`/invitation#token=${inviteToken}`);
+    await expect(inviteePage.locator('h1')).toHaveText('Team invitation');
     await expect(inviteePage.getByText(teamA.name)).toBeVisible();
-    await expectAxeClean(inviteePage, 'halaman undangan');
-    await inviteePage.getByRole('button', { name: 'Terima undangan' }).click();
-    await inviteePage.waitForURL((url) => url.pathname === '/proyek');
-    await inviteePage.goto('/anggota');
-    await expect(inviteePage.locator('li.anggota-baris', { hasText: invitee.name })).toBeVisible();
-    await expect(inviteePage.getByRole('button', { name: 'Undang anggota' })).toHaveCount(0);
-    await expect(inviteePage.getByLabel(`Peran ${admin.name}`)).toHaveCount(0);
+    await expectAxeClean(inviteePage, 'invitation page');
+    await inviteePage.getByRole('button', { name: 'Accept invitation', exact: true }).click();
+    await inviteePage.waitForURL((url) => url.pathname === '/projects');
+    await inviteePage.goto('/members');
+    await expect(inviteePage.locator('li.member-row', { hasText: invitee.name })).toBeVisible();
+    await expect(inviteePage.getByRole('button', { name: 'Invite member', exact: true })).toHaveCount(0);
+    await expect(inviteePage.getByLabel(`Role for ${admin.name}`)).toHaveCount(0);
     await inviteeContext.close();
 
-    // Pengguna yang sudah masuk dengan email berbeda melihat peringatan.
+    // A signed-in user with a different email sees a warning.
     const mismatchContext = await browser.newContext();
     const mismatchPage = await mismatchContext.newPage();
     await loginViaUi(mismatchPage, mismatchUser.email);
     const mismatchInvite = await invite(admin.cookie, teamA.id, uniqueEmail('mismatch'));
     const mismatchToken = await waitForOutboxToken(mismatchInvite.email, 'invitation');
-    await mismatchPage.goto(`/undangan#token=${mismatchToken}`);
+    await mismatchPage.goto(`/invitation#token=${mismatchToken}`);
     await expect(mismatchPage.getByRole('alert').first()).toBeVisible();
     await expect(
-      mismatchPage.getByRole('button', { name: 'Keluar dan ganti akun' }).first(),
+      mismatchPage.getByRole('button', { name: 'Sign out and switch account' }).first(),
     ).toBeVisible();
     await mismatchContext.close();
 
-    // Tanpa sesi: diarahkan masuk/daftar.
+    // Without a session: directed to sign in or register.
     const anonContext = await browser.newContext();
     const anonPage = await anonContext.newPage();
-    await anonPage.goto(`/undangan#token=${mismatchToken}`);
-    await expect(anonPage.getByRole('link', { name: 'Masuk untuk menerima' })).toBeVisible();
-    await expect(anonPage.getByRole('link', { name: 'Daftar akun baru' })).toBeVisible();
+    await anonPage.goto(`/invitation#token=${mismatchToken}`);
+    await expect(anonPage.getByRole('link', { name: 'Sign in to accept' })).toBeVisible();
+    await expect(anonPage.getByRole('link', { name: 'Create a new account' })).toBeVisible();
     await anonContext.close();
 
-    // Kirim ulang & batalkan undangan lewat UI.
+    // Resend & cancel invitations through the UI.
     await invite(admin.cookie, teamA.id, resendEmail);
     const resendToken1 = await waitForOutboxToken(resendEmail, 'invitation');
     await invite(admin.cookie, teamA.id, revokeEmail);
     await adminPage.reload();
-    await expect(adminPage.locator('li.anggota-baris', { hasText: resendEmail })).toBeVisible();
+    await expect(adminPage.locator('li.member-row', { hasText: resendEmail })).toBeVisible();
 
-    await adminPage.getByRole('button', { name: `Kirim ulang undangan untuk ${resendEmail}` }).click();
+    await adminPage.getByRole('button', { name: `Resend invitation for ${resendEmail}` }).click();
     const resendToken2 = await waitForOutboxToken(resendEmail, 'invitation', resendToken1);
     expect(resendToken2).not.toBe(resendToken1);
-    const stalePreview = await api('POST', '/api/invitations/lihat', {
+    const stalePreview = await api('POST', '/api/invitations/lookup', {
       cookie: admin.cookie,
       body: { token: resendToken1 },
     });
@@ -559,38 +691,38 @@ test.describe('Anggota & undangan tim (F4) + isolasi endpoint tim', () => {
       (stalePreview.json as { invitation: { status: string } }).invitation.status,
     ).toBe('REVOKED');
 
-    await adminPage.getByRole('button', { name: `Batalkan undangan untuk ${revokeEmail}` }).click();
-    const batalDialog = adminPage.locator('dialog[open]');
-    await expect(batalDialog).toContainText('Batalkan undangan?');
-    await batalDialog.getByRole('button', { name: 'Batalkan undangan' }).click();
-    await expect(batalDialog).toBeHidden();
-    await expect(adminPage.locator('li.anggota-baris', { hasText: revokeEmail })).toHaveCount(0);
+    await adminPage.getByRole('button', { name: `Cancel invitation for ${revokeEmail}` }).click();
+    const cancelDialog = adminPage.locator('dialog[open]');
+    await expect(cancelDialog).toContainText('Cancel invitation?');
+    await cancelDialog.getByRole('button', { name: 'Cancel invitation', exact: true }).click();
+    await expect(cancelDialog).toBeHidden();
+    await expect(adminPage.locator('li.member-row', { hasText: revokeEmail })).toHaveCount(0);
 
-    // Ubah peran anggota lalu hapus.
-    const peranSelect = adminPage.getByLabel(`Peran ${invitee.name}`);
-    await peranSelect.selectOption('ADMIN');
-    await expect(peranSelect).toHaveValue('ADMIN');
-    await peranSelect.selectOption('MEMBER');
-    await expect(peranSelect).toHaveValue('MEMBER');
+    // Change the member's role then delete them.
+    const roleSelect = adminPage.getByLabel(`Role for ${invitee.name}`);
+    await roleSelect.selectOption('ADMIN');
+    await expect(roleSelect).toHaveValue('ADMIN');
+    await roleSelect.selectOption('MEMBER');
+    await expect(roleSelect).toHaveValue('MEMBER');
 
-    await adminPage.getByRole('button', { name: `Hapus ${invitee.name} dari tim` }).click();
-    const hapusDialog = adminPage.locator('dialog[open]');
-    await expect(hapusDialog).toContainText(`Hapus ${invitee.name}?`);
-    await hapusDialog.getByRole('button', { name: 'Hapus anggota' }).click();
-    await expect(hapusDialog).toBeHidden();
-    await expect(adminPage.locator('li.anggota-baris', { hasText: invitee.name })).toHaveCount(0);
+    await adminPage.getByRole('button', { name: `Remove ${invitee.name} from team` }).click();
+    const deleteDialog = adminPage.locator('dialog[open]');
+    await expect(deleteDialog).toContainText(`Delete ${invitee.name}?`);
+    await deleteDialog.getByRole('button', { name: 'Delete member', exact: true }).click();
+    await expect(deleteDialog).toBeHidden();
+    await expect(adminPage.locator('li.member-row', { hasText: invitee.name })).toHaveCount(0);
     await adminContext.close();
 
-    // Member keluar dari tim lewat UI.
+    // A member leaves the team through the UI.
     const memberContext = await browser.newContext();
     const memberPage = await memberContext.newPage();
     await loginViaUi(memberPage, member.email);
-    await memberPage.goto('/anggota');
-    await memberPage.getByRole('button', { name: 'Keluar dari tim' }).click();
-    const keluarDialog = memberPage.locator('dialog[open]');
-    await expect(keluarDialog).toContainText(`Keluar dari ${teamA.name}?`);
-    await keluarDialog.getByRole('button', { name: 'Keluar dari tim' }).click();
-    await memberPage.waitForURL((url) => url.pathname === '/proyek');
+    await memberPage.goto('/members');
+    await memberPage.getByRole('button', { name: 'Leave team', exact: true }).click();
+    const leaveDialog = memberPage.locator('dialog[open]');
+    await expect(leaveDialog).toContainText(`Leave ${teamA.name}?`);
+    await leaveDialog.getByRole('button', { name: 'Leave team', exact: true }).click();
+    await memberPage.waitForURL((url) => url.pathname === '/projects');
     await memberContext.close();
   });
 });

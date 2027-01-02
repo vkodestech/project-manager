@@ -34,49 +34,49 @@ const memberTeamA: TeamMembership = { teamId: 'team-a', userId: 'u-2', role: 'ME
 const adminTeamB: TeamMembership = { teamId: 'team-b', userId: 'u-3', role: 'ADMIN' };
 
 describe('normalizeEmail', () => {
-  it('menormalkan spasi dan huruf besar', () => {
+  it('normalizes whitespace and letter case', () => {
     expect(normalizeEmail('  Budi.Santoso@Example.COM ')).toBe('budi.santoso@example.com');
   });
 
-  it('menolak email kosong atau format salah', () => {
-    for (const input of ['', '   ', 'bukan-email', 'a@b', 'a b@c.com', '@example.com', 'user@.com']) {
+  it('rejects empty or badly formatted emails', () => {
+    for (const input of ['', '   ', 'not-an-email', 'a@b', 'a b@c.com', '@example.com', 'user@.com']) {
       expect(() => normalizeEmail(input)).toThrow(InvalidEmailError);
       expect(isValidEmail(input)).toBe(false);
     }
   });
 
-  it('menolak email melebihi 320 karakter', () => {
+  it('rejects emails longer than 320 characters', () => {
     const tooLong = `${'a'.repeat(EMAIL_MAX_LENGTH)}@example.com`;
     expect(() => normalizeEmail(tooLong)).toThrow(InvalidEmailError);
   });
 });
 
-describe('masa berlaku undangan', () => {
-  it(`berlaku ${INVITATION_TTL_DAYS} hari sejak dibuat`, () => {
+describe('invitation lifetime', () => {
+  it(`is valid for ${INVITATION_TTL_DAYS} days from creation`, () => {
     const expiry = createInvitationExpiry(NOW);
     expect(expiry.toISOString()).toBe('2027-01-07T10:00:00.000Z');
     expect(expiry.getTime() - NOW.getTime()).toBe(INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);
   });
 
-  it('tepat pada expiresAt dianggap kedaluwarsa', () => {
+  it('is treated as expired exactly at expiresAt', () => {
     expect(invitationStatus(baseInvitation, baseInvitation.expiresAt)).toBe('EXPIRED');
     expect(isInvitationAcceptable(baseInvitation, baseInvitation.expiresAt)).toBe(false);
   });
 });
 
-describe('status undangan', () => {
-  it('PENDING sebelum kedaluwarsa', () => {
+describe('invitation status', () => {
+  it('PENDING before expiry', () => {
     expect(invitationStatus(baseInvitation, NOW)).toBe('PENDING');
     expect(isInvitationAcceptable(baseInvitation, NOW)).toBe(true);
   });
 
-  it('EXPIRED setelah expiresAt', () => {
+  it('EXPIRED after expiresAt', () => {
     const after = new Date(baseInvitation.expiresAt.getTime() + 1);
     expect(invitationStatus(baseInvitation, after)).toBe('EXPIRED');
     expect(isInvitationAcceptable(baseInvitation, after)).toBe(false);
   });
 
-  it('ACCEPTED dan REVOKED tidak dapat diterima lagi', () => {
+  it('ACCEPTED and REVOKED can no longer be accepted', () => {
     const accepted: InvitationTimestamps = { ...baseInvitation, acceptedAt: NOW };
     const revoked: InvitationTimestamps = { ...baseInvitation, revokedAt: NOW };
     expect(invitationStatus(accepted, NOW)).toBe('ACCEPTED');
@@ -85,7 +85,7 @@ describe('status undangan', () => {
     expect(isInvitationAcceptable(revoked, NOW)).toBe(false);
   });
 
-  it('accepted menang atas revoked/expired untuk status akhir', () => {
+  it('accepted wins over revoked/expired for the final status', () => {
     const acceptedThenExpired: InvitationTimestamps = {
       expiresAt: new Date('2020-01-01T00:00:00.000Z'),
       acceptedAt: NOW,
@@ -94,7 +94,7 @@ describe('status undangan', () => {
     expect(invitationStatus(acceptedThenExpired, NOW)).toBe('ACCEPTED');
   });
 
-  it('isInvitationActive mencerminkan partial unique index (belum accepted & belum revoked)', () => {
+  it('isInvitationActive mirrors the partial unique index (not accepted & not revoked)', () => {
     expect(isInvitationActive(baseInvitation)).toBe(true);
     const expired = { ...baseInvitation, expiresAt: new Date('2020-01-01T00:00:00.000Z') };
     expect(isInvitationActive(expired)).toBe(true);
@@ -103,38 +103,38 @@ describe('status undangan', () => {
   });
 });
 
-describe('hanya ADMIN tim yang sama yang boleh mengundang', () => {
-  it('ADMIN tim A diizinkan', () => {
+describe('only an ADMIN of the same team may invite', () => {
+  it('team A ADMIN is allowed', () => {
     expect(assertInviter(adminTeamA, 'team-a')).toBe(adminTeamA);
   });
 
-  it('MEMBER tim A ditolak', () => {
-    expect(() => assertInviter(memberTeamA, 'team-a')).toThrow(/hanya admin tim/i);
+  it('team A MEMBER is denied', () => {
+    expect(() => assertInviter(memberTeamA, 'team-a')).toThrow(/only team admins/i);
   });
 
-  it('ADMIN tim B ditolak untuk tim A', () => {
-    expect(() => assertInviter(adminTeamB, 'team-a')).toThrow(/di luar tim/i);
+  it('team B ADMIN is denied for team A', () => {
+    expect(() => assertInviter(adminTeamB, 'team-a')).toThrow(/outside your team/i);
   });
 
-  it('tanpa keanggotaan ditolak', () => {
+  it('without membership is denied', () => {
     expect(() => assertInviter(null, 'team-a')).toThrow();
   });
 });
 
-describe('prepareInvitation: token disimpan sebagai hash, email lowercase', () => {
-  it('membentuk draft dengan email lowercase dan tokenHash SHA-256', () => {
+describe('prepareInvitation: token stored as hash, email lowercase', () => {
+  it('builds a draft with a lowercase email and SHA-256 tokenHash', () => {
     const token = generateToken();
     const tokenHash = hashToken(token);
     const draft = prepareInvitation({
       teamId: 'team-a',
-      email: '  Calon.Anggota@Example.COM ',
+      email: '  Candidate.Member@Example.COM ',
       role: 'MEMBER',
       tokenHash,
       invitedById: 'u-1',
       now: NOW,
     });
 
-    expect(draft.email).toBe('calon.anggota@example.com');
+    expect(draft.email).toBe('candidate.member@example.com');
     expect(draft.tokenHash).toBe(tokenHash);
     expect(draft.tokenHash).not.toBe(token);
     expect(draft.tokenHash).toMatch(/^[0-9a-f]{64}$/);
@@ -142,12 +142,12 @@ describe('prepareInvitation: token disimpan sebagai hash, email lowercase', () =
     expect(draft.role).toBe('MEMBER');
   });
 
-  it('menolak token plaintext yang dikirim sebagai tokenHash', () => {
+  it('rejects a plaintext token sent as tokenHash', () => {
     const token = generateToken();
     expect(() =>
       prepareInvitation({
         teamId: 'team-a',
-        email: 'calon@example.com',
+        email: 'candidate@example.com',
         role: 'MEMBER',
         tokenHash: token,
         invitedById: 'u-1',
@@ -156,12 +156,12 @@ describe('prepareInvitation: token disimpan sebagai hash, email lowercase', () =
     ).toThrow(InvalidInvitationError);
   });
 
-  it('menolak hash dengan format salah (bukan 64 hex lowercase)', () => {
+  it('rejects a badly formatted hash (not 64 lowercase hex characters)', () => {
     for (const badHash of ['', 'abc', 'A'.repeat(64), 'g'.repeat(64), 'a'.repeat(63)]) {
       expect(() =>
         prepareInvitation({
           teamId: 'team-a',
-          email: 'calon@example.com',
+          email: 'candidate@example.com',
           role: 'ADMIN',
           tokenHash: badHash,
           invitedById: 'u-1',
@@ -172,20 +172,20 @@ describe('prepareInvitation: token disimpan sebagai hash, email lowercase', () =
   });
 });
 
-describe('tautan dan format token undangan', () => {
-  it('menaruh token di fragmen URL agar tidak terkirim ke server', () => {
+describe('invitation link and token format', () => {
+  it('puts the token in the URL fragment so it is not sent to the server', () => {
     const token = generateToken();
     const url = buildInvitationUrl('https://pm.example.com/', token);
     const parsed = new URL(url);
-    expect(parsed.pathname).toBe('/undangan');
+    expect(parsed.pathname).toBe('/invitation');
     expect(parsed.search).toBe('');
     expect(parsed.hash).toBe(`#token=${token}`);
     expect(buildInvitationUrl('http://localhost:3000///', token)).toBe(
-      `http://localhost:3000/undangan#token=${token}`,
+      `http://localhost:3000/invitation#token=${token}`,
     );
   });
 
-  it('memvalidasi format token base64url 32–128 karakter', () => {
+  it('validates base64url token format of 32–128 characters', () => {
     const token = generateToken();
     expect(token).toHaveLength(43);
     expect(isValidInvitationTokenFormat(token)).toBe(true);
@@ -193,17 +193,17 @@ describe('tautan dan format token undangan', () => {
     expect(isValidInvitationTokenFormat('a'.repeat(128))).toBe(true);
     expect(isValidInvitationTokenFormat('a'.repeat(31))).toBe(false);
     expect(isValidInvitationTokenFormat('a'.repeat(129))).toBe(false);
-    expect(isValidInvitationTokenFormat('token dengan spasi'.padEnd(32, 'x'))).toBe(false);
+    expect(isValidInvitationTokenFormat('token with spaces'.padEnd(32, 'x'))).toBe(false);
     expect(isValidInvitationTokenFormat(`${token}\n`)).toBe(false);
     expect(isValidInvitationTokenFormat('')).toBe(false);
   });
 });
 
-describe('validasi input buat undangan', () => {
-  it('menerima email dan peran valid, lalu menormalkan email', () => {
-    expect(validateInvitationCreate({ email: '  Calon@Example.COM ', role: 'MEMBER' })).toEqual({
+describe('invitation creation input validation', () => {
+  it('accepts a valid email and role, then normalizes the email', () => {
+    expect(validateInvitationCreate({ email: '  Candidate@Example.COM ', role: 'MEMBER' })).toEqual({
       ok: true,
-      value: { email: 'calon@example.com', role: 'MEMBER' },
+      value: { email: 'candidate@example.com', role: 'MEMBER' },
     });
     expect(validateInvitationCreate({ email: 'admin@example.com', role: 'ADMIN' })).toEqual({
       ok: true,
@@ -211,40 +211,40 @@ describe('validasi input buat undangan', () => {
     });
   });
 
-  it('menolak email kosong, format salah, dan peran di luar ADMIN/MEMBER', () => {
+  it('rejects empty email, invalid format, and roles outside ADMIN/MEMBER', () => {
     expect(validateInvitationCreate({ email: '   ', role: 'MEMBER' })).toEqual({
       ok: false,
-      fields: { email: 'Email wajib diisi.' },
+      fields: { email: 'Email is required.' },
     });
-    expect(validateInvitationCreate({ email: 'bukan-email', role: 'MEMBER' })).toEqual({
+    expect(validateInvitationCreate({ email: 'not-an-email', role: 'MEMBER' })).toEqual({
       ok: false,
-      fields: { email: 'Format email tidak valid.' },
+      fields: { email: 'Invalid email format.' },
     });
     expect(validateInvitationCreate({ email: 'a@example.com', role: 'OWNER' })).toEqual({
       ok: false,
-      fields: { role: 'Peran harus Admin atau Anggota.' },
+      fields: { role: 'Role must be Admin or Member.' },
     });
     expect(validateInvitationCreate({})).toEqual({
       ok: false,
-      fields: { email: 'Email wajib diisi.', role: 'Peran harus Admin atau Anggota.' },
+      fields: { email: 'Email is required.', role: 'Role must be Admin or Member.' },
     });
     expect(validateInvitationCreate({ email: 123, role: null })).toEqual({
       ok: false,
-      fields: { email: 'Email wajib diisi.', role: 'Peran harus Admin atau Anggota.' },
+      fields: { email: 'Email is required.', role: 'Role must be Admin or Member.' },
     });
   });
 });
 
 describe('readInvitationToken', () => {
-  it('mengembalikan token valid setelah trim', () => {
+  it('returns a valid token after trimming', () => {
     const token = generateToken();
     expect(readInvitationToken({ token: `  ${token}  ` })).toBe(token);
   });
 
-  it('mengembalikan null untuk token hilang, bukan string, atau format salah', () => {
+  it('returns null for missing, non-string, or badly formatted tokens', () => {
     expect(readInvitationToken({})).toBeNull();
     expect(readInvitationToken({ token: 123 })).toBeNull();
-    expect(readInvitationToken({ token: 'pendek' })).toBeNull();
+    expect(readInvitationToken({ token: 'short' })).toBeNull();
     expect(readInvitationToken({ token: '../etc/passwd' })).toBeNull();
   });
 });

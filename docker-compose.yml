@@ -1,5 +1,5 @@
-# PostgreSQL 16 untuk pengembangan lokal. Jangan dijalankan di produksi.
-# Jalankan manual bila perlu: docker compose up -d db
+# PostgreSQL 16 for local development. Do not run in production.
+# Run manually if needed: docker compose up -d db
 services:
   db:
     image: postgres:16-alpine

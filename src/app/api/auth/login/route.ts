@@ -20,7 +20,7 @@ import { checkRateLimit, rateLimitBucketKey, recordAuthAttempt } from '@/server/
 
 export const runtime = 'nodejs';
 
-const INVALID_CREDENTIALS_MESSAGE = 'Email atau kata sandi salah.';
+const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
 
 export async function POST(request: Request): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
@@ -28,11 +28,11 @@ export async function POST(request: Request): Promise<Response> {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
 
     const body = await readJsonBody(request);
-    if (!body) return jsonError(400, 'INVALID_BODY', 'Permintaan tidak valid.');
+    if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
     const parsed = validateLogin(body);
     if (!parsed.ok) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Periksa kembali data masuk Anda.', {
+      return jsonError(422, 'VALIDATION_ERROR', 'Please check your sign-in details.', {
         fields: parsed.fields,
       });
     }
@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (limit.blocked) {
       logEvent('warn', 'auth.login.rate_limited', { requestId });
-      return jsonError(429, 'RATE_LIMITED', 'Terlalu banyak percobaan masuk. Silakan coba lagi nanti.', {
+      return jsonError(429, 'RATE_LIMITED', 'Too many sign-in attempts. Please try again later.', {
         headers: { 'Retry-After': String(limit.retryAfterSeconds) },
       });
     }
@@ -56,8 +56,8 @@ export async function POST(request: Request): Promise<Response> {
       select: { id: true, name: true, email: true, passwordHash: true },
     });
 
-    // Selalu jalankan verifikasi argon2 (termasuk untuk email tak terdaftar)
-    // agar waktu respons tidak membocorkan keberadaan akun.
+    // Always run argon2 verification (even for unregistered emails)
+    // so response timing does not leak account existence.
     const valid = await verifyPassword(user?.passwordHash ?? null, password);
     if (!user || !valid) {
       await recordAuthAttempt(bucket);
@@ -76,7 +76,7 @@ export async function POST(request: Request): Promise<Response> {
         errorName: errorNameOf(error),
         errorCode: errorCodeOf(error),
       });
-      return jsonError(500, 'INTERNAL_ERROR', 'Terjadi kesalahan pada server. Silakan coba lagi.');
+      return jsonError(500, 'INTERNAL_ERROR', 'An error occurred on the server. Please try again.');
     }
   });
 }

@@ -1,13 +1,13 @@
 /**
- * Aturan domain checklist tugas (murni, tanpa I/O).
+ * Task checklist domain rules (pure, no I/O).
  *
  * F7:
- * - Teks item wajib diisi, 1–500 karakter (dipangkas spasi tepinya).
- * - Item selalu terurut position menaik lalu id sebagai tie-breaker.
- * - Posisi item baru = jumlah item saat ini (ditambahkan di akhir).
- * - Setelah penghapusan, posisi dirapatkan menjadi 0..n-1.
- * - Urutan ulang hanya sah bila daftar id yang dikirim adalah permutasi
- *   persis dari item yang ada (tidak ada item hilang/asing/ganda).
+ * - Item text is required, 1–500 characters (leading/trailing whitespace trimmed).
+ * - Items are always ordered by ascending position, then id as tie-breaker.
+ * - New item position = current item count (appended at the end).
+ * - After deletion, positions are compacted to 0..n-1.
+ * - Reordering is only valid when the submitted id list is an exact
+ *   permutation of the existing items (no missing/foreign/duplicate items).
  */
 
 import type { ValidationResult } from './projects';
@@ -52,16 +52,16 @@ function hasField(body: Record<string, unknown>, key: string): boolean {
 
 function readContent(raw: unknown, fields: Record<string, string>): string {
   if (typeof raw !== 'string') {
-    fields.content = 'Teks item checklist wajib diisi.';
+    fields.content = 'Checklist item text is required.';
     return '';
   }
   const content = raw.trim();
   if (content.length === 0) {
-    fields.content = 'Teks item checklist wajib diisi.';
+    fields.content = 'Checklist item text is required.';
     return '';
   }
   if (content.length > CHECKLIST_CONTENT_MAX) {
-    fields.content = `Teks item checklist maksimal ${CHECKLIST_CONTENT_MAX} karakter.`;
+    fields.content = `Checklist item text must be at most ${CHECKLIST_CONTENT_MAX} characters.`;
     return '';
   }
   return content;
@@ -85,14 +85,14 @@ export function validateChecklistUpdate(
   if (hasField(body, 'content')) value.content = readContent(body.content, fields);
   if (hasField(body, 'isDone')) {
     if (typeof body.isDone !== 'boolean') {
-      fields.isDone = 'Status selesai item checklist tidak valid.';
+      fields.isDone = 'Invalid checklist item done status.';
     } else {
       value.isDone = body.isDone;
     }
   }
 
   if (Object.keys(fields).length === 0 && Object.keys(value).length === 0) {
-    fields._form = 'Tidak ada perubahan yang dikirim.';
+    fields._form = 'No changes were sent.';
   }
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return { ok: true, value };
@@ -107,22 +107,22 @@ export function validateChecklistReorder(
   const fields: Record<string, string> = {};
   const raw = body.ids;
   if (!Array.isArray(raw) || raw.length === 0) {
-    fields.ids = 'Daftar urutan item checklist tidak valid.';
+    fields.ids = 'Invalid checklist item order list.';
     return { ok: false, fields };
   }
   if (raw.length > MAX_REORDER_ITEMS) {
-    fields.ids = 'Daftar urutan item checklist terlalu panjang.';
+    fields.ids = 'Checklist item order list is too long.';
     return { ok: false, fields };
   }
   const ids: string[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
     if (typeof item !== 'string' || item.length === 0 || item.length > ITEM_ID_MAX) {
-      fields.ids = 'Daftar urutan item checklist tidak valid.';
+      fields.ids = 'Invalid checklist item order list.';
       return { ok: false, fields };
     }
     if (seen.has(item)) {
-      fields.ids = 'Daftar urutan item checklist memuat item ganda.';
+      fields.ids = 'Checklist item order list contains duplicate items.';
       return { ok: false, fields };
     }
     seen.add(item);
@@ -131,7 +131,7 @@ export function validateChecklistReorder(
   return { ok: true, value: { ids } };
 }
 
-/** Ringkasan jumlah item dan item selesai untuk indikator "2/4". */
+/** Summary of total and done items for the "2/4" indicator. */
 export function checklistSummary(
   items: readonly { readonly isDone: boolean }[],
 ): ChecklistSummary {
@@ -140,14 +140,14 @@ export function checklistSummary(
   return { total: items.length, done };
 }
 
-/** Posisi item baru: di akhir daftar berdasarkan jumlah item saat ini. */
+/** Position for a new item: at the end of the list based on the current item count. */
 export function nextChecklistPosition(items: readonly { readonly position: number }[]): number {
   return items.length;
 }
 
 /**
- * True bila `ids` adalah permutasi persis dari `currentIds`:
- * panjang sama, tanpa duplikat, dan setiap id dikenal.
+ * True when `ids` is an exact permutation of `currentIds`:
+ * same length, no duplicates, and every id is known.
  */
 export function isChecklistPermutation(
   currentIds: readonly string[],
@@ -164,7 +164,7 @@ export function isChecklistPermutation(
   return seen.size === known.size;
 }
 
-/** Urutkan item sesuai position menaik lalu id (deterministik). */
+/** Sort items by ascending position, then id (deterministic). */
 export function sortChecklistItems<T extends { readonly id: string; readonly position: number }>(
   items: readonly T[],
 ): T[] {
@@ -175,7 +175,7 @@ export function sortChecklistItems<T extends { readonly id: string; readonly pos
   });
 }
 
-/** Posisi baru 0..n-1 untuk item yang tersisa setelah penghapusan. */
+/** New positions 0..n-1 for the remaining items after deletion. */
 export function compactPositions<T extends { readonly id: string; readonly position: number }>(
   items: readonly T[],
 ): { readonly id: string; readonly position: number }[] {

@@ -1,76 +1,76 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ikon } from './icons';
+import { Icon } from './icons';
 
-export type Tema = 'light' | 'dark';
-export type Sisi = 'lebar' | 'ciut';
+export type Theme = 'light' | 'dark';
+export type Side = 'expanded' | 'collapsed';
 
-const SATU_TAHUN = 60 * 60 * 24 * 365;
+const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-function tulisCookie(nama: string, nilai: string): void {
-  document.cookie = `${nama}=${nilai}; path=/; max-age=${SATU_TAHUN}; samesite=lax`;
+function writeCookie(name: string, value: string): void {
+  document.cookie = `${name}=${value}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
 }
 
-type KonteksTema = { tema: Tema; gantiTema: () => void };
-const KonteksTema = createContext<KonteksTema | null>(null);
+type ThemeContext = { theme: Theme; toggleTheme: () => void };
+const ThemeContext = createContext<ThemeContext | null>(null);
 
-export function ThemeProvider({ temaAwal, children }: { temaAwal: Tema; children: ReactNode }) {
-  const [tema, aturTema] = useState<Tema>(temaAwal);
+export function ThemeProvider({ initialTheme, children }: { initialTheme: Theme; children: ReactNode }) {
+  const [theme, setTheme] = useState<Theme>(initialTheme);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = tema;
-    document.documentElement.style.colorScheme = tema;
-    tulisCookie('vk-tema', tema);
-  }, [tema]);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    writeCookie('vk-theme', theme);
+  }, [theme]);
 
-  const gantiTema = useCallback(() => aturTema((t) => (t === 'light' ? 'dark' : 'light')), []);
-  const value = useMemo(() => ({ tema, gantiTema }), [tema, gantiTema]);
-  return <KonteksTema.Provider value={value}>{children}</KonteksTema.Provider>;
+  const toggleTheme = useCallback(() => setTheme((t) => (t === 'light' ? 'dark' : 'light')), []);
+  const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export function useTema(): KonteksTema {
-  const ctx = useContext(KonteksTema);
-  if (!ctx) throw new Error('useTema harus dipakai di dalam ThemeProvider.');
+export function useTheme(): ThemeContext {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useTheme must be used within a ThemeProvider.');
   return ctx;
 }
 
-type KonteksSisi = { ciut: boolean; aturCiut: (ciut: boolean) => void };
-const KonteksSisi = createContext<KonteksSisi | null>(null);
+type SideContext = { collapsed: boolean; setCollapsed: (collapsed: boolean) => void };
+const SideContext = createContext<SideContext | null>(null);
 
-export function SideProvider({ sisiAwal, children }: { sisiAwal: Sisi; children: ReactNode }) {
-  const [ciut, aturCiutState] = useState(sisiAwal === 'ciut');
+export function SideProvider({ initialSide, children }: { initialSide: Side; children: ReactNode }) {
+  const [collapsed, setCollapsedState] = useState(initialSide === 'collapsed');
 
   useEffect(() => {
-    document.documentElement.dataset.side = ciut ? 'ciut' : 'lebar';
-    tulisCookie('vk-side', ciut ? 'ciut' : 'lebar');
-  }, [ciut]);
+    document.documentElement.dataset.side = collapsed ? 'collapsed' : 'expanded';
+    writeCookie('vk-side', collapsed ? 'collapsed' : 'expanded');
+  }, [collapsed]);
 
-  const aturCiut = useCallback((next: boolean) => aturCiutState(next), []);
-  const value = useMemo(() => ({ ciut, aturCiut }), [ciut, aturCiut]);
-  return <KonteksSisi.Provider value={value}>{children}</KonteksSisi.Provider>;
+  const setCollapsed = useCallback((next: boolean) => setCollapsedState(next), []);
+  const value = useMemo(() => ({ collapsed, setCollapsed }), [collapsed, setCollapsed]);
+  return <SideContext.Provider value={value}>{children}</SideContext.Provider>;
 }
 
-export function useSisi(): KonteksSisi {
-  const ctx = useContext(KonteksSisi);
-  if (!ctx) throw new Error('useSisi harus dipakai di dalam SideProvider.');
+export function useSide(): SideContext {
+  const ctx = useContext(SideContext);
+  if (!ctx) throw new Error('useSide must be used within a SideProvider.');
   return ctx;
 }
 
-type KonteksUmum = { announce: (pesan: string) => void };
-const KonteksUmum = createContext<KonteksUmum | null>(null);
+type AnnounceContext = { announce: (message: string) => void };
+const AnnounceContext = createContext<AnnounceContext | null>(null);
 
-/** Pengumuman aksesibel (live region) untuk hasil aksi, mis. setelah memindah kartu. */
+/** Accessible announcement (live region) for action results, e.g. after moving a card. */
 export function AnnounceProvider({ children }: { children: ReactNode }) {
-  const [pesan, aturPesan] = useState('');
+  const [message, setMessage] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const announce = useCallback((next: string) => {
     if (timer.current) clearTimeout(timer.current);
-    aturPesan('');
-    // Setelah tick berikutnya, isi ulang agar pembaca layar mengumumkan pesan yang sama lagi.
-    requestAnimationFrame(() => aturPesan(next));
-    timer.current = setTimeout(() => aturPesan(''), 8000);
+    setMessage('');
+    // After the next tick, refill so screen readers announce the same message again.
+    requestAnimationFrame(() => setMessage(next));
+    timer.current = setTimeout(() => setMessage(''), 8000);
   }, []);
 
   useEffect(() => {
@@ -82,24 +82,24 @@ export function AnnounceProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ announce }), [announce]);
 
   return (
-    <KonteksUmum.Provider value={value}>
+    <AnnounceContext.Provider value={value}>
       {children}
-      <div className="toast-daerah" role="status" aria-live="polite" aria-atomic="true">
-        {pesan ? (
+      <div className="toast-region" role="status" aria-live="polite" aria-atomic="true">
+        {message ? (
           <div className="toast">
-            <span className="toast-ikon" aria-hidden="true">
-              <Ikon nama="checkCircle" ukuran={16} />
+            <span className="toast-icon" aria-hidden="true">
+              <Icon name="checkCircle" size={16} />
             </span>
-            <span className="toast-teks">{pesan}</span>
+            <span className="toast-text">{message}</span>
           </div>
         ) : null}
       </div>
-    </KonteksUmum.Provider>
+    </AnnounceContext.Provider>
   );
 }
 
-export function useAnnounce(): (pesan: string) => void {
-  const ctx = useContext(KonteksUmum);
-  if (!ctx) throw new Error('useAnnounce harus dipakai di dalam AnnounceProvider.');
+export function useAnnounce(): (message: string) => void {
+  const ctx = useContext(AnnounceContext);
+  if (!ctx) throw new Error('useAnnounce must be used within an AnnounceProvider.');
   return ctx.announce;
 }

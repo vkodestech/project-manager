@@ -3,8 +3,8 @@ import { prisma } from '@/lib/db';
 import { rateLimitBucketKey } from '@/domain/auth';
 
 /**
- * Rate limit autentikasi berbasis tabel AuthAttempt (sliding window).
- * Kunci bucket di-hash (SHA-256) sehingga email/IP mentah tidak tersimpan.
+ * Authentication rate limiting backed by the AuthAttempt table (sliding window).
+ * Bucket keys are hashed (SHA-256) so raw emails/IPs are not stored.
  */
 
 export { rateLimitBucketKey };
@@ -26,7 +26,7 @@ function retryAfterFor(oldestAt: Date, windowMs: number, now: Date): number {
   return Math.max(1, Math.ceil(remainingMs / 1000));
 }
 
-/** Cek tanpa mencatat percobaan (dipakai login: hanya kegagalan yang dicatat). */
+/** Check without recording an attempt (used by login: only failures are recorded). */
 export async function checkRateLimit(
   bucket: string,
   rule: RateLimitRule,
@@ -50,9 +50,9 @@ export async function recordAuthAttempt(bucket: string, now: Date = new Date()):
 }
 
 /**
- * Cek lalu catat percobaan secara atomik (dipakai daftar & lupa kata sandi,
- * yang menghitung semua percobaan). Memakai advisory lock PostgreSQL per
- * bucket agar permintaan paralel tidak lolos melewati batas.
+ * Check then record an attempt atomically (used by registration & forgot
+ * password, which count all attempts). Uses a PostgreSQL advisory lock per
+ * bucket so parallel requests cannot exceed the limit.
  */
 export async function consumeAuthAttempt(
   bucket: string,
@@ -60,7 +60,7 @@ export async function consumeAuthAttempt(
   now: Date = new Date(),
 ): Promise<RateLimitStatus> {
   return prisma.$transaction(async (tx) => {
-    // Bungkus dalam subquery: Prisma tidak dapat mendeserialisasi kolom void.
+    // Wrap in a subquery: Prisma cannot deserialize a void column.
     await tx.$queryRaw`SELECT 1::int AS ok FROM (SELECT pg_advisory_xact_lock(hashtext(${bucket}))) AS _lock`;
     const since = new Date(now.getTime() - rule.windowMs);
     const attempts = await tx.authAttempt.findMany({

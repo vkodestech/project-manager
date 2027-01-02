@@ -1,13 +1,13 @@
 /**
- * Aturan domain tugas dan Board (murni, tanpa I/O).
+ * Task and Board domain rules (pure, no I/O).
  *
  * F5/F6:
- * - Judul wajib 1–200 karakter; status/prioritas hanya nilai enum yang sah;
- *   tenggat berupa tanggal tanpa waktu (format ketat YYYY-MM-DD).
- * - Urutan kolom Board: position menaik lalu id sebagai tie-breaker.
- * - Pindah kartu dihitung deterministik: kartu dikeluarkan dari kolom asal,
- *   disisipkan di indeks tujuan yang di-clamp, lalu posisi kolom asal/tujuan
- *   dirapatkan menjadi 0..n-1.
+ * - Title is required, 1–200 characters; status/priority must be valid enum
+ *   values; due date is a date without time (strict YYYY-MM-DD format).
+ * - Board column order: ascending position then id as tie-breaker.
+ * - Card moves are deterministic: the card is removed from the source column,
+ *   inserted at the clamped target index, then source/target column positions
+ *   are compacted to 0..n-1.
  */
 
 import type { ValidationResult } from './projects';
@@ -22,17 +22,17 @@ export const TASK_TITLE_MAX = 200;
 export const TASK_DESCRIPTION_MAX = 5000;
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  TODO: 'Akan Dikerjakan',
-  IN_PROGRESS: 'Sedang Dikerjakan',
-  REVIEW: 'Ditinjau',
-  DONE: 'Selesai',
+  TODO: 'To do',
+  IN_PROGRESS: 'In progress',
+  REVIEW: 'In review',
+  DONE: 'Done',
 };
 
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
-  LOW: 'Rendah',
-  MEDIUM: 'Sedang',
-  HIGH: 'Tinggi',
-  URGENT: 'Mendesak',
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  URGENT: 'Urgent',
 };
 
 export function isTaskStatus(value: unknown): value is TaskStatus {
@@ -49,7 +49,7 @@ export interface TaskCreateInput {
   readonly status: TaskStatus;
   readonly priority: TaskPriority;
   readonly assigneeId: string | null;
-  /** Tanggal tanpa waktu, format YYYY-MM-DD. */
+  /** Date without time, YYYY-MM-DD format. */
   readonly dueDate: string | null;
 }
 
@@ -69,7 +69,7 @@ export interface TaskMoveInput {
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Validasi tanggal kalender nyata berformat YYYY-MM-DD (mis. 2026-02-30 ditolak). */
+/** Validate a real calendar date in YYYY-MM-DD format (e.g. 2026-02-30 is rejected). */
 export function isValidDateOnly(value: string): boolean {
   const match = DATE_ONLY_PATTERN.exec(value);
   if (!match) return false;
@@ -99,16 +99,16 @@ function hasField(body: Record<string, unknown>, key: string): boolean {
 
 function readTitle(raw: unknown, fields: Record<string, string>): string {
   if (typeof raw !== 'string') {
-    fields.title = 'Judul tugas wajib diisi.';
+    fields.title = 'Task title is required.';
     return '';
   }
   const title = raw.trim();
   if (title.length === 0) {
-    fields.title = 'Judul tugas wajib diisi.';
+    fields.title = 'Task title is required.';
     return '';
   }
   if (title.length > TASK_TITLE_MAX) {
-    fields.title = `Judul tugas maksimal ${TASK_TITLE_MAX} karakter.`;
+    fields.title = `Task title must be at most ${TASK_TITLE_MAX} characters.`;
     return '';
   }
   return title;
@@ -117,12 +117,12 @@ function readTitle(raw: unknown, fields: Record<string, string>): string {
 function readDescription(raw: unknown, fields: Record<string, string>): string | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') {
-    fields.description = 'Deskripsi harus berupa teks.';
+    fields.description = 'Description must be text.';
     return null;
   }
   const description = raw.trim();
   if (description.length > TASK_DESCRIPTION_MAX) {
-    fields.description = `Deskripsi maksimal ${TASK_DESCRIPTION_MAX} karakter.`;
+    fields.description = `Description must be at most ${TASK_DESCRIPTION_MAX} characters.`;
     return null;
   }
   return description.length === 0 ? null : description;
@@ -131,13 +131,13 @@ function readDescription(raw: unknown, fields: Record<string, string>): string |
 function readAssigneeId(raw: unknown, fields: Record<string, string>): string | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') {
-    fields.assigneeId = 'Penanggung jawab tidak valid.';
+    fields.assigneeId = 'Invalid assignee.';
     return null;
   }
   const assigneeId = raw.trim();
   if (assigneeId.length === 0) return null;
   if (assigneeId.length > 64) {
-    fields.assigneeId = 'Penanggung jawab tidak valid.';
+    fields.assigneeId = 'Invalid assignee.';
     return null;
   }
   return assigneeId;
@@ -146,13 +146,13 @@ function readAssigneeId(raw: unknown, fields: Record<string, string>): string | 
 function readDueDate(raw: unknown, fields: Record<string, string>): string | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') {
-    fields.dueDate = 'Tanggal tenggat tidak valid.';
+    fields.dueDate = 'Invalid due date.';
     return null;
   }
   const dueDate = raw.trim();
   if (dueDate.length === 0) return null;
   if (!isValidDateOnly(dueDate)) {
-    fields.dueDate = 'Tanggal tenggat tidak valid (gunakan format YYYY-MM-DD).';
+    fields.dueDate = 'Invalid due date (use YYYY-MM-DD format).';
     return null;
   }
   return dueDate;
@@ -164,10 +164,10 @@ export function validateTaskCreate(body: Record<string, unknown>): ValidationRes
   const description = readDescription(body.description, fields);
 
   const rawStatus = body.status === undefined ? 'TODO' : body.status;
-  if (!isTaskStatus(rawStatus)) fields.status = 'Status tugas tidak dikenal.';
+  if (!isTaskStatus(rawStatus)) fields.status = 'Unknown task status.';
 
   const rawPriority = body.priority === undefined ? 'MEDIUM' : body.priority;
-  if (!isTaskPriority(rawPriority)) fields.priority = 'Prioritas tugas tidak dikenal.';
+  if (!isTaskPriority(rawPriority)) fields.priority = 'Unknown task priority.';
 
   const assigneeId = readAssigneeId(body.assigneeId, fields);
   const dueDate = readDueDate(body.dueDate, fields);
@@ -199,14 +199,14 @@ export function validateTaskUpdate(body: Record<string, unknown>): ValidationRes
   if (hasField(body, 'title')) value.title = readTitle(body.title, fields);
   if (hasField(body, 'description')) value.description = readDescription(body.description, fields);
   if (hasField(body, 'priority')) {
-    if (!isTaskPriority(body.priority)) fields.priority = 'Prioritas tugas tidak dikenal.';
+    if (!isTaskPriority(body.priority)) fields.priority = 'Unknown task priority.';
     else value.priority = body.priority;
   }
   if (hasField(body, 'assigneeId')) value.assigneeId = readAssigneeId(body.assigneeId, fields);
   if (hasField(body, 'dueDate')) value.dueDate = readDueDate(body.dueDate, fields);
 
   if (Object.keys(fields).length === 0 && Object.keys(value).length === 0) {
-    fields._form = 'Tidak ada perubahan yang dikirim.';
+    fields._form = 'No changes were sent.';
   }
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return { ok: true, value };
@@ -214,21 +214,21 @@ export function validateTaskUpdate(body: Record<string, unknown>): ValidationRes
 
 export function validateTaskMove(body: Record<string, unknown>): ValidationResult<TaskMoveInput> {
   const fields: Record<string, string> = {};
-  if (!isTaskStatus(body.status)) fields.status = 'Status tugas tidak dikenal.';
+  if (!isTaskStatus(body.status)) fields.status = 'Unknown task status.';
   if (
     typeof body.position !== 'number' ||
     !Number.isInteger(body.position) ||
     body.position < 0 ||
     body.position > 100_000
   ) {
-    fields.position = 'Posisi tujuan tidak valid.';
+    fields.position = 'Invalid destination position.';
   }
   if (
     typeof body.version !== 'number' ||
     !Number.isInteger(body.version) ||
     body.version < 0
   ) {
-    fields.version = 'Versi tugas tidak valid.';
+    fields.version = 'Invalid task version.';
   }
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return {
@@ -241,7 +241,7 @@ export function validateTaskMove(body: Record<string, unknown>): ValidationResul
   };
 }
 
-/* ---------- Perencanaan urutan Board ---------- */
+/* ---------- Board order planning ---------- */
 
 export type BoardColumns = Record<TaskStatus, string[]>;
 
@@ -273,14 +273,14 @@ export function buildColumns(tasks: readonly BoardTaskRef[]): BoardColumns {
 export interface MovePlan {
   readonly columns: BoardColumns;
   readonly moved: TaskPlacement;
-  /** Semua penempatan pada kolom asal & tujuan (termasuk kartu yang pindah). */
+  /** All placements in the source & target columns (including the moved card). */
   readonly assignments: readonly TaskPlacement[];
 }
 
 /**
- * Rencanakan perpindahan kartu ke kolom `targetStatus` pada indeks `targetIndex`.
- * Indeks di-clamp ke [0, panjang kolom tujuan setelah kartu dikeluarkan].
- * Mengembalikan null bila kartu tidak ditemukan di kolom mana pun.
+ * Plan moving a card to column `targetStatus` at index `targetIndex`.
+ * The index is clamped to [0, target column length after the card is removed].
+ * Returns null when the card is not found in any column.
  */
 export function planTaskMove(
   columns: BoardColumns,
@@ -319,7 +319,7 @@ export interface RemovalPlan {
   readonly assignments: readonly TaskPlacement[];
 }
 
-/** Rencanakan penghapusan kartu dan perapatan posisi kolom asal. */
+/** Plan removing a card and compacting the source column positions. */
 export function planTaskRemoval(columns: BoardColumns, taskId: string): RemovalPlan | null {
   const sourceStatus = TASK_STATUSES.find((status) => columns[status].includes(taskId));
   if (!sourceStatus) return null;
@@ -340,14 +340,14 @@ export function planTaskRemoval(columns: BoardColumns, taskId: string): RemovalP
   return { columns: next, assignments };
 }
 
-/** Posisi untuk menambahkan kartu baru di akhir kolom. */
+/** Position for appending a new card at the end of a column. */
 export function nextPosition(columns: BoardColumns, status: TaskStatus): number {
   return columns[status].length;
 }
 
-/* ---------- Tampilan ---------- */
+/* ---------- Display ---------- */
 
-const TANGGAL_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+const DATE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -356,7 +356,7 @@ const TANGGAL_FORMATTER = new Intl.DateTimeFormat('id-ID', {
 
 export function formatDateOnly(dateOnly: string | null): string | null {
   if (!dateOnly || !isValidDateOnly(dateOnly)) return null;
-  return TANGGAL_FORMATTER.format(dateOnlyToUtcDate(dateOnly));
+  return DATE_FORMATTER.format(dateOnlyToUtcDate(dateOnly));
 }
 
 export function isTaskOverdue(

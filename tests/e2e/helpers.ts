@@ -6,7 +6,7 @@ import { Client } from 'pg';
 import 'dotenv/config';
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
-export const PASSWORD = 'Rahasia12345!';
+export const PASSWORD = 'Secret12345!';
 
 export interface ApiResponse {
   readonly status: number;
@@ -88,7 +88,7 @@ function sessionCookieOf(res: ApiResponse): string {
     const match = /^pm_session=([^;]*)/.exec(line);
     if (match) return `pm_session=${match[1] ?? ''}`;
   }
-  throw new Error('pm_session cookie tidak ditemukan');
+  throw new Error('pm_session cookie not found');
 }
 
 export function withTeam(sessionCookie: string, teamId: string): string {
@@ -110,17 +110,17 @@ export async function registerUser(name: string, email = uniqueEmail()): Promise
     ip: uniqueIp(),
   });
   if (res.status !== 201) {
-    throw new Error(`register gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`register failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const body = res.json as { user?: { id?: string } } | null;
   const id = body?.user?.id;
-  if (!id) throw new Error('register tidak mengembalikan id pengguna');
+  if (!id) throw new Error('register did not return a user id');
   return { id, email, name, cookie: sessionCookieOf(res) };
 }
 
 /**
- * Ambil token dari outbox email pengembangan (`.mail-outbox` atau MAIL_OUTBOX_DIR).
- * `kind` menentukan pola URL yang dicari: reset kata sandi atau undangan tim.
+ * Read the token from the development email outbox (`.mail-outbox` or MAIL_OUTBOX_DIR).
+ * `kind` selects the URL pattern to look for: password reset or team invitation.
  */
 export async function waitForOutboxToken(
   email: string,
@@ -130,8 +130,8 @@ export async function waitForOutboxToken(
   const dir = process.env.MAIL_OUTBOX_DIR || path.join(process.cwd(), '.mail-outbox');
   const pattern =
     kind === 'reset'
-      ? /\/atur-ulang-kata-sandi#token=([A-Za-z0-9_-]+)/
-      : /\/undangan#token=([A-Za-z0-9_-]+)/;
+      ? /\/reset-password#token=([A-Za-z0-9_-]+)/
+      : /\/invitation#token=([A-Za-z0-9_-]+)/;
   const deadline = Date.now() + 5_000;
   for (;;) {
     let files: string[] = [];
@@ -150,11 +150,11 @@ export async function waitForOutboxToken(
         const found = match?.[1] ? decodeURIComponent(match[1]) : null;
         if (found && found !== previousToken) return found;
       } catch {
-        // file mungkin masih ditulis atau bukan JSON valid; coba file berikutnya
+        // The file may still be being written or is not valid JSON; try the next file.
       }
     }
     if (Date.now() > deadline) {
-      throw new Error(`token ${kind} untuk ${email} tidak ditemukan di ${dir}`);
+      throw new Error(`${kind} token for ${email} not found in ${dir}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -163,10 +163,10 @@ export async function waitForOutboxToken(
 export async function createTeam(cookie: string, name: string): Promise<TeamRef> {
   const res = await api('POST', '/api/teams', { cookie, body: { name }, ip: uniqueIp() });
   if (res.status !== 201) {
-    throw new Error(`buat tim gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`create team failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const team = (res.json as { team?: TeamRef } | null)?.team;
-  if (!team?.id) throw new Error('tim tidak dikembalikan');
+  if (!team?.id) throw new Error('team was not returned');
   return team;
 }
 
@@ -182,10 +182,10 @@ export async function createProject(
     ip: uniqueIp(),
   });
   if (res.status !== 201) {
-    throw new Error(`buat proyek gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`create project failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const project = (res.json as { project?: ProjectRef } | null)?.project;
-  if (!project?.id) throw new Error('proyek tidak dikembalikan');
+  if (!project?.id) throw new Error('project was not returned');
   return project;
 }
 
@@ -202,10 +202,10 @@ export async function createTask(
     ip: uniqueIp(),
   });
   if (res.status !== 201) {
-    throw new Error(`buat tugas gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`create task failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const task = (res.json as { task?: TaskRef } | null)?.task;
-  if (!task?.id) throw new Error('tugas tidak dikembalikan');
+  if (!task?.id) throw new Error('task was not returned');
   return task;
 }
 
@@ -221,11 +221,11 @@ export async function createChecklistItem(
     ip: uniqueIp(),
   });
   if (res.status !== 201) {
-    throw new Error(`tambah item checklist gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`add checklist item failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const items = (res.json as { items?: Array<{ id: string }> } | null)?.items;
   const id = items?.[items.length - 1]?.id;
-  if (!id) throw new Error('item checklist tidak dikembalikan');
+  if (!id) throw new Error('checklist item was not returned');
   return id;
 }
 
@@ -241,10 +241,10 @@ export async function createComment(
     ip: uniqueIp(),
   });
   if (res.status !== 201) {
-    throw new Error(`tambah komentar gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`add comment failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const comment = (res.json as { comment?: { id: string } } | null)?.comment;
-  if (!comment?.id) throw new Error('komentar tidak dikembalikan');
+  if (!comment?.id) throw new Error('comment was not returned');
   return comment.id;
 }
 
@@ -253,7 +253,7 @@ let db: Client | null = null;
 async function getDb(): Promise<Client> {
   if (!db) {
     const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) throw new Error('DATABASE_URL wajib untuk E2E');
+    if (!connectionString) throw new Error('DATABASE_URL is required for E2E');
     db = new Client({ connectionString });
     await db.connect();
   }
@@ -299,7 +299,7 @@ export async function loginUser(
 ): Promise<SessionUser> {
   const res = await api('POST', '/api/auth/login', { body: { email, password }, ip });
   if (res.status !== 200) {
-    throw new Error(`login gagal: ${res.status} ${res.text.slice(0, 200)}`);
+    throw new Error(`login failed: ${res.status} ${res.text.slice(0, 200)}`);
   }
   const body = res.json as { user?: { id?: string; name?: string } } | null;
   return {
@@ -326,7 +326,7 @@ export async function expirePasswordResetTokens(userId: string): Promise<void> {
 
 export async function taskChildCounts(
   taskId: string,
-): Promise<{ checklist: number; comments: number }> {
+): Promise<{ checklist: number; comments: number; files: number }> {
   const client = await getDb();
   const checklist = await client.query(
     'SELECT count(*)::int AS n FROM "ChecklistItem" WHERE "taskId" = $1',
@@ -336,7 +336,8 @@ export async function taskChildCounts(
     'SELECT count(*)::int AS n FROM "Comment" WHERE "taskId" = $1',
     [taskId],
   );
-  return { checklist: checklist.rows[0].n as number, comments: comments.rows[0].n as number };
+  const files = await client.query('SELECT count(*)::int AS n FROM "TaskFile" WHERE "taskId" = $1', [taskId]);
+  return { checklist: checklist.rows[0].n, comments: comments.rows[0].n, files: files.rows[0].n };
 }
 
 export async function expireInvitationsByEmail(email: string): Promise<void> {
@@ -348,11 +349,11 @@ export async function expireInvitationsByEmail(email: string): Promise<void> {
 }
 
 export async function loginViaUi(page: Page, email: string, password: string = PASSWORD): Promise<void> {
-  await page.goto('/masuk');
+  await page.goto('/login');
   await page.fill('#login-email', email);
   await page.fill('#login-password', password);
-  await page.getByRole('button', { name: /^Masuk$/ }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/masuk'));
+  await page.getByRole('button', { name: /^Sign in$/ }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
   await page.waitForSelector('h1');
 }
 
@@ -385,7 +386,7 @@ declare global {
   }
 }
 
-export async function expectAxeClean(page: Page, label = 'halaman'): Promise<void> {
+export async function expectAxeClean(page: Page, label = 'page'): Promise<void> {
   await page.waitForTimeout(300);
   await page.addScriptTag({ content: await axeSource() });
   const result = await page.evaluate(async () =>
@@ -398,7 +399,7 @@ export async function expectAxeClean(page: Page, label = 'halaman'): Promise<voi
   );
   expect(
     result.violations,
-    `Pelanggaran axe pada ${label}: ${JSON.stringify(
+    `Axe violations on ${label}: ${JSON.stringify(
       result.violations.map((v) => ({ id: v.id, impact: v.impact, target: v.nodes[0]?.target })),
     )}`,
   ).toEqual([]);
@@ -408,10 +409,10 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
-  expect(overflow, 'overflow horizontal halaman').toBeLessThanOrEqual(1);
+  expect(overflow, 'horizontal overflow of page').toBeLessThanOrEqual(1);
 }
 
-export async function expectMinTextSize(page: Page, label = 'halaman'): Promise<void> {
+export async function expectMinTextSize(page: Page, label = 'page'): Promise<void> {
   const tiny = await page.evaluate(() => {
     const out: string[] = [];
     const skipped = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'OPTION', 'TITLE']);
@@ -446,10 +447,10 @@ export async function expectMinTextSize(page: Page, label = 'halaman'): Promise<
     }
     return [...new Set(out)].slice(0, 12);
   });
-  expect(tiny, `teks < 12px pada ${label}`).toEqual([]);
+  expect(tiny, `text < 12px on ${label}`).toEqual([]);
 }
 
-export async function expectTouchTargets(page: Page, label = 'halaman'): Promise<void> {
+export async function expectTouchTargets(page: Page, label = 'page'): Promise<void> {
   const small = await page.evaluate(() => {
     const out: string[] = [];
     const selector = [
@@ -460,14 +461,14 @@ export async function expectTouchTargets(page: Page, label = 'halaman'): Promise
       'textarea',
       '[role="button"]',
       '[role="checkbox"]',
-      'label.checklist-centang',
+      'label.checklist-check',
     ].join(',');
     for (const el of document.querySelectorAll(selector)) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('[hidden], [inert], dialog:not([open]), .skip-link, .lewati')) continue;
+      if (el.closest('[hidden], [inert], dialog:not([open]), .skip-link, .skip-link')) continue;
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.display === 'none') continue;
-      // Tautan inline di dalam paragraf/teks bukan target sentuh non-inline.
+      // Inline links inside paragraphs/text are not non-inline touch targets.
       if (el.tagName === 'A' && style.display === 'inline') continue;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
@@ -486,5 +487,5 @@ export async function expectTouchTargets(page: Page, label = 'halaman'): Promise
     }
     return out.slice(0, 12);
   });
-  expect(small, `target sentuh < 44px pada ${label}`).toEqual([]);
+  expect(small, `touch target < 44px on ${label}`).toEqual([]);
 }

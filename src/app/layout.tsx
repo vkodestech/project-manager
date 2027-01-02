@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     template: '%s · Project Manager',
   },
   description:
-    'Project Manager adalah aplikasi web multi-tim untuk mencatat proyek, membagi tugas, dan memantau progres lewat Board.',
+    'Project Manager is a multi-team web app for tracking projects, assigning tasks, and monitoring progress on the Board.',
   applicationName: 'Project Manager',
 };
 
@@ -28,14 +28,14 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const store = await cookies();
-  const tema = store.get('vk-tema')?.value === 'dark' ? 'dark' : 'light';
-  const sisi = store.get('vk-side')?.value === 'ciut' ? 'ciut' : 'lebar';
+  const theme = store.get('vk-theme')?.value === 'dark' ? 'dark' : 'light';
+  const side = store.get('vk-side')?.value === 'collapsed' ? 'collapsed' : 'expanded';
 
   return (
-    <html lang="id" data-theme={tema} data-side={sisi}>
+    <html lang="en" data-theme={theme} data-side={side}>
       <body>
-        <a className="lewati" href="#konten">
-          Lewati ke konten utama
+        <a className="skip-link" href="#content">
+          Skip to main content
         </a>
         {children}
       </body>

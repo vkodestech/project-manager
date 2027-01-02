@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BoardKlien } from '@/components/papan/board-client';
-import { PilihTimAktif } from '@/components/shell/pilih-tim-aktif';
-import { Ikon } from '@/components/shell/icons';
+import { BoardClient } from '@/components/board/board-client';
+import { SelectActiveTeam } from '@/components/shell/select-active-team';
+import { SelectMenu } from '@/components/shell/select-menu';
+import { Icon } from '@/components/shell/icons';
 import { listProjects } from '@/server/projects';
 import { requireUser } from '@/server/auth';
 import { listBoardTasks, listTeamMembers } from '@/server/tasks';
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 interface Props {
-  readonly searchParams: Promise<{ readonly proyek?: string }>;
+  readonly searchParams: Promise<{ readonly project?: string }>;
 }
 
 export default async function BoardPage({ searchParams }: Props) {
@@ -26,38 +27,38 @@ export default async function BoardPage({ searchParams }: Props) {
     if (context.memberships.length > 0) {
       return (
         <div className="page">
-          <header className="page-kepala">
-            <div className="page-judul">
+          <header className="page-header">
+            <div className="page-title">
               <p className="eyebrow">Board</p>
               <h1>Board</h1>
               <p className="page-sub">
-                Tim aktif yang tersimpan sudah tidak tersedia. Pilih tim yang masih Anda ikuti
-                untuk membuka Board-nya.
+                The saved active team is no longer available. Select a team you still belong to in
+                order to open its Board.
               </p>
             </div>
           </header>
-          <PilihTimAktif teams={context.memberships} />
+          <SelectActiveTeam teams={context.memberships} />
         </div>
       );
     }
     return (
       <div className="page">
-        <header className="page-kepala">
-          <div className="page-judul">
+        <header className="page-header">
+          <div className="page-title">
             <p className="eyebrow">Board</p>
             <h1>Board</h1>
-            <p className="page-sub">Board menampilkan tugas dari proyek aktif pada tim Anda.</p>
+            <p className="page-sub">Board shows tasks from active projects in your team.</p>
           </div>
         </header>
-        <div className="kartu">
-          <div className="kosong">
-            <span className="kosong-ikon" aria-hidden="true">
-              <Ikon nama="proyek" ukuran={24} />
+        <div className="card">
+          <div className="empty">
+            <span className="empty-icon" aria-hidden="true">
+              <Icon name="project" size={24} />
             </span>
-            <h2>Belum ada tim</h2>
-            <p>Buat tim pertama Anda terlebih dahulu, lalu tambahkan proyek untuk mulai memakai Board.</p>
-            <Link href="/proyek" className="tombol tombol-utama">
-              Ke halaman Proyek
+            <h2>No team yet</h2>
+            <p>Create your first team first, then add a project to start using Board.</p>
+            <Link href="/projects" className="button button-primary">
+              Go to Projects
             </Link>
           </div>
         </div>
@@ -67,31 +68,31 @@ export default async function BoardPage({ searchParams }: Props) {
 
   const teamId = context.activeTeam.teamId;
   const projects = await listProjects(teamId, { archived: false });
-  const terpilih =
-    projects.find((project) => project.id === params.proyek) ?? projects[0] ?? null;
+  const selected =
+    projects.find((project) => project.id === params.project) ?? projects[0] ?? null;
 
-  if (!terpilih) {
+  if (!selected) {
     return (
       <div className="page">
-        <header className="page-kepala">
-          <div className="page-judul">
+        <header className="page-header">
+          <div className="page-title">
             <p className="eyebrow">{context.activeTeam.teamName}</p>
             <h1>Board</h1>
-            <p className="page-sub">Pilih proyek untuk melihat papan tugas empat kolom.</p>
+            <p className="page-sub">Select a project to view its four-column task board.</p>
           </div>
         </header>
-        <div className="kartu">
-          <div className="kosong">
-            <span className="kosong-ikon" aria-hidden="true">
-              <Ikon nama="papan" ukuran={24} />
+        <div className="card">
+          <div className="empty">
+            <span className="empty-icon" aria-hidden="true">
+              <Icon name="board" size={24} />
             </span>
-            <h2>Belum ada proyek aktif</h2>
+            <h2>No active projects yet</h2>
             <p>
-              Board menampilkan tugas dari proyek yang aktif. Buat proyek terlebih dahulu, lalu
-              kembali ke sini untuk mengelola tugasnya.
+              Board shows tasks from active projects. Create a project first, then come back here
+              to manage its tasks.
             </p>
-            <Link href="/proyek" className="tombol tombol-utama">
-              Ke halaman Proyek
+            <Link href="/projects" className="button button-primary">
+              Go to Projects
             </Link>
           </div>
         </div>
@@ -100,48 +101,54 @@ export default async function BoardPage({ searchParams }: Props) {
   }
 
   const [tasks, members] = await Promise.all([
-    listBoardTasks(terpilih.id, teamId),
+    listBoardTasks(selected.id, teamId),
     listTeamMembers(teamId),
   ]);
-  const { progress } = terpilih;
+  const { progress } = selected;
 
   return (
     <div className="page">
-      <header className="page-kepala">
-        <div className="page-judul">
+      <header className="page-header">
+        <div className="page-title">
           <p className="eyebrow">{context.activeTeam.teamName}</p>
           <h1>Board</h1>
           <p className="page-sub">
-            {terpilih.name} · {progress.total === 0 ? 'Belum ada tugas' : `${progress.done} dari ${progress.total} tugas selesai`} · {progress.label}
+            {selected.name} ·{' '}
+            {progress.total > 0 ? `${progress.done} of ${progress.total} tasks done · ` : ''}
+            {progress.label}
           </p>
         </div>
-        <div className="page-aksi">
-          <Link href={`/proyek/${terpilih.id}`} className="tombol">
-            <Ikon nama="proyek" ukuran={16} />
-            Detail proyek
+        <div className="page-actions">
+          <Link href={`/projects/${selected.id}`} className="button">
+            <Icon name="project" size={16} />
+            Project details
           </Link>
         </div>
       </header>
 
       {projects.length > 1 ? (
-        <form method="get" action="/board" className="pilih-proyek">
-          <label htmlFor="pilih-proyek">Proyek</label>
-          <select id="pilih-proyek" name="proyek" defaultValue={terpilih.id}>
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="tombol">
-            Tampilkan
+        <form method="get" action="/board" className="project-select">
+          <label id="project-select-label" htmlFor="project-select">Project</label>
+          <SelectMenu
+            key={selected.id}
+            id="project-select"
+            name="project"
+            defaultValue={selected.id}
+            labelledBy="project-select-label"
+            options={projects.map((project) => ({
+              value: project.id,
+              label: project.name,
+            }))}
+          />
+          <button type="submit" className="button">
+            Show
           </button>
         </form>
       ) : null}
 
-      <BoardKlien
-        key={terpilih.id}
-        project={{ id: terpilih.id, name: terpilih.name, archivedAt: null }}
+      <BoardClient
+        key={selected.id}
+        project={{ id: selected.id, name: selected.name, archivedAt: null }}
         initialTasks={tasks}
         members={members}
         readOnly={false}

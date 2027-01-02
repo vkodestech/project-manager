@@ -3,19 +3,19 @@ import Link from 'next/link';
 export default function AppNotFound() {
   return (
     <div className="page">
-      <header className="page-kepala">
-        <div className="page-judul">
-          <p className="eyebrow">404 · Tidak ditemukan</p>
-          <h1>Halaman atau proyek tidak ditemukan</h1>
+      <header className="page-header">
+        <div className="page-title">
+          <p className="eyebrow">404 · Not found</p>
+          <h1>Page or project not found</h1>
           <p className="page-sub">
-            Alamat yang Anda buka tidak ada, sudah dipindahkan, atau berada di luar tim yang dapat
-            Anda akses.
+            The address you opened does not exist, has been moved, or is outside the teams you can
+            access.
           </p>
         </div>
       </header>
-      <div className="aksi">
-        <Link href="/proyek" className="tombol tombol-utama">
-          Kembali ke Proyek
+      <div className="actions">
+        <Link href="/projects" className="button button-primary">
+          Back to Projects
         </Link>
       </div>
     </div>

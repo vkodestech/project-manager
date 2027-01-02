@@ -16,7 +16,7 @@ test-results
 playwright-report
 coverage
 .playwright-mcp
-desain_sistem
+design_system
 
 # Berkas OS/editor
 .DS_Store

@@ -5,45 +5,47 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { postJson } from '@/lib/http-client';
 import { Dialog } from './dialog';
-import { kelas, initials } from './format';
-import { Ikon } from './icons';
-import { DOCK_UTAMA, NAV_UTAMA, aktifDi } from './nav';
-import { PanelNotif } from './notification-panel';
-import { PERAN_LABEL, type TimRingkas } from './pemilih-tim';
-import { AnnounceProvider, SideProvider, ThemeProvider, useAnnounce, useTema, type Sisi, type Tema } from './providers';
-import { SearchDialog, type ItemCari } from './search-dialog';
-import { DialogNavPonsel, IsiSamping, type SidebarUser } from './sidebar';
+import { cn, initials } from './format';
+import { Icon } from './icons';
+import { MAIN_DOCK, MAIN_NAV, activeAt } from './nav';
+import { NotificationPanel } from './notification-panel';
+import { ROLE_LABELS, type TeamSummary } from './team-picker';
+import { AnnounceProvider, SideProvider, ThemeProvider, useAnnounce, useTheme, type Side, type Theme } from './providers';
+import { SearchDialog, type SearchItem } from './search-dialog';
+import { MobileNavDialog, SidebarContent, type SidebarUser } from './sidebar';
 import { useDismiss } from './use-dismiss';
 
-export interface ProyekCari {
+export interface ProjectSearchItem {
   readonly id: string;
   readonly name: string;
 }
 
 interface Props {
   readonly user: SidebarUser;
-  readonly teams: readonly TimRingkas[];
+  readonly teams: readonly TeamSummary[];
   readonly activeTeamId: string | null;
-  readonly projects: readonly ProyekCari[];
-  readonly temaAwal: Tema;
-  readonly sisiAwal: Sisi;
+  readonly projects: readonly ProjectSearchItem[];
+  readonly initialTheme: Theme;
+  readonly initialSide: Side;
   readonly children: ReactNode;
 }
 
-const HALAMAN_CARI: readonly ItemCari[] = [
-  { id: 'hal-proyek', judul: 'Proyek', sub: 'Halaman · kelola proyek tim', href: '/proyek', grup: 'Halaman', ikon: 'proyek' },
-  { id: 'hal-board', judul: 'Board', sub: 'Halaman · papan tugas 4 kolom', href: '/board', grup: 'Halaman', ikon: 'papan' },
-  { id: 'hal-anggota', judul: 'Anggota', sub: 'Halaman · anggota tim', href: '/anggota', grup: 'Halaman', ikon: 'users' },
+const SEARCH_PAGES: readonly SearchItem[] = [
+  { id: 'page-projects', title: 'Projects', sub: 'Page · manage team projects', href: '/projects', group: 'Pages', icon: 'project' },
+  { id: 'page-board', title: 'Board', sub: 'Page · 4-column task board', href: '/board', group: 'Pages', icon: 'board' },
+  { id: 'page-members', title: 'Members', sub: 'Page · team members', href: '/members', group: 'Pages', icon: 'users' },
+  { id: 'page-workspace', title: 'Workspace settings', sub: 'Page · manage workspace', href: '/workspace', group: 'Pages', icon: 'settings' },
+  { id: 'page-profile', title: 'Profile', sub: 'Page · account settings', href: '/profile', group: 'Pages', icon: 'edit' },
 ];
 
-function salinPathname(pathname: string): string {
+function copyPathname(pathname: string): string {
   return pathname;
 }
 
-export function AppShell({ user, teams, activeTeamId, projects, temaAwal, sisiAwal, children }: Props) {
+export function AppShell({ user, teams, activeTeamId, projects, initialTheme, initialSide, children }: Props) {
   return (
-    <ThemeProvider temaAwal={temaAwal}>
-      <SideProvider sisiAwal={sisiAwal}>
+    <ThemeProvider initialTheme={initialTheme}>
+      <SideProvider initialSide={initialSide}>
         <AnnounceProvider>
           <ShellInner
             user={user}
@@ -59,280 +61,292 @@ export function AppShell({ user, teams, activeTeamId, projects, temaAwal, sisiAw
   );
 }
 
-function ShellInner({ user, teams, activeTeamId, projects, children }: Omit<Props, 'temaAwal' | 'sisiAwal'>) {
+function ShellInner({ user, teams, activeTeamId, projects, children }: Omit<Props, 'initialTheme' | 'initialSide'>) {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
-  const { tema, gantiTema } = useTema();
+  const { theme, toggleTheme } = useTheme();
   const announce = useAnnounce();
-  const [drawerBuka, aturDrawer] = useState(false);
-  const [cariBuka, aturCari] = useState(false);
-  const [notifBuka, aturNotif] = useState(false);
-  const [akunBuka, aturAkun] = useState(false);
-  const [bantuanBuka, aturBantuan] = useState(false);
-  const [keluarBuka, aturKeluar] = useState(false);
-  const [keluarGalat, aturKeluarGalat] = useState<string | null>(null);
-  const [keluarPending, aturKeluarPending] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [leavePending, setLeavePending] = useState(false);
 
-  const notifRef = useRef<HTMLDivElement>(null);
-  const notifBtnRef = useRef<HTMLButtonElement>(null);
-  const akunRef = useRef<HTMLDivElement>(null);
-  const akunBtnRef = useRef<HTMLButtonElement>(null);
-  const menuPonselRef = useRef<HTMLButtonElement>(null);
-  const pathAwal = useRef(pathname);
+  const notificationRef = useRef<HTMLDivElement>(null);
+  const notificationButtonRef = useRef<HTMLButtonElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLButtonElement>(null);
+  const initialPath = useRef(pathname);
 
-  useDismiss(notifRef, notifBuka, () => aturNotif(false), notifBtnRef);
-  useDismiss(akunRef, akunBuka, () => aturAkun(false), akunBtnRef);
+  useDismiss(notificationRef, notificationsOpen, () => setNotificationsOpen(false), notificationButtonRef);
+  useDismiss(accountRef, accountOpen, () => setAccountOpen(false), accountButtonRef);
 
-  const tutupSemua = useCallback(() => {
-    aturDrawer(false);
-    aturNotif(false);
-    aturAkun(false);
+  const closeAll = useCallback(() => {
+    setDrawerOpen(false);
+    setNotificationsOpen(false);
+    setAccountOpen(false);
   }, []);
 
-  // Setelah navigasi sisi klien: tutup panel, fokus ke konten utama, gulir ke atas.
+  // After client-side navigation: close panels, focus main content, scroll to top.
   useEffect(() => {
-    if (pathAwal.current === pathname) return;
-    pathAwal.current = salinPathname(pathname);
-    aturDrawer(false);
-    aturNotif(false);
-    aturAkun(false);
-    aturCari(false);
+    if (initialPath.current === pathname) return;
+    initialPath.current = copyPathname(pathname);
+    setDrawerOpen(false);
+    setNotificationsOpen(false);
+    setAccountOpen(false);
+    setSearchOpen(false);
     const dialog = document.querySelector('dialog[open]');
     if (dialog) return;
-    const konten = document.getElementById('konten');
-    konten?.focus({ preventScroll: true });
+    const content = document.getElementById('content');
+    content?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  // Ctrl+K / '/' membuka pencarian (kecuali sedang mengetik atau dialog lain terbuka).
+  // Ctrl+K / '/' opens search (except while typing or when another dialog is open).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
-      const sedangMengetik =
+      const isTyping =
         target !== null &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
       const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
-      const slash = event.key === '/' && !sedangMengetik && !event.ctrlKey && !event.metaKey && !event.altKey;
+      const slash = event.key === '/' && !isTyping && !event.ctrlKey && !event.metaKey && !event.altKey;
       if (!ctrlK && !slash) return;
       if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
-      aturDrawer(false);
-      aturCari(true);
+      setDrawerOpen(false);
+      setSearchOpen(true);
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  function gantiTemaDanUmumkan() {
-    const berikut = tema === 'light' ? 'gelap' : 'terang';
-    gantiTema();
-    announce(`Mode ${berikut} aktif.`);
+  function toggleThemeAndAnnounce() {
+    const next = theme === 'light' ? 'dark' : 'light';
+    toggleTheme();
+    announce(`${next === 'dark' ? 'Dark' : 'Light'} mode active.`);
   }
 
-  async function keluarkan() {
-    if (keluarPending) return;
-    aturKeluarPending(true);
-    aturKeluarGalat(null);
-    const hasil = await postJson<{ ok: boolean }>('/api/auth/logout', {});
-    aturKeluarPending(false);
-    if (!hasil.ok) {
-      aturKeluarGalat(hasil.error.message ?? 'Gagal keluar. Coba lagi.');
+  async function signOut() {
+    if (leavePending) return;
+    setLeavePending(true);
+    setLeaveError(null);
+    const result = await postJson<{ ok: boolean }>('/api/auth/logout', {});
+    setLeavePending(false);
+    if (!result.ok) {
+      setLeaveError(result.error.message ?? 'Failed to sign out. Try again.');
       return;
     }
-    aturKeluar(false);
-    router.replace('/masuk?status=logout');
+    setLeaveOpen(false);
+    router.replace('/login?status=logout');
     router.refresh();
   }
 
-  const timAktif = teams.find((t) => t.teamId === activeTeamId) ?? teams[0] ?? null;
-  const roleLabel = timAktif ? PERAN_LABEL[timAktif.role] : 'Tanpa tim';
-  const navAktif = aktifDi(pathname, NAV_UTAMA);
+  const activeTeam = teams.find((t) => t.teamId === activeTeamId) ?? teams[0] ?? null;
+  const roleLabel = activeTeam ? ROLE_LABELS[activeTeam.role] : 'No team';
+  const activeNav = activeAt(pathname, MAIN_NAV);
 
-  const itemCari: ItemCari[] = [
-    ...HALAMAN_CARI,
+  const searchItem: SearchItem[] = [
+    ...SEARCH_PAGES,
     ...projects.map((p) => ({
-      id: `proyek-${p.id}`,
-      judul: p.name,
-      sub: 'Proyek',
-      href: `/proyek/${p.id}`,
-      grup: 'Proyek' as const,
-      ikon: 'proyek' as const,
+      id: `project-${p.id}`,
+      title: p.name,
+      sub: 'Project',
+      href: `/projects/${p.id}`,
+      group: 'Projects' as const,
+      icon: 'project' as const,
     })),
   ];
 
-  const isiSamping = (ponsel: boolean) => (
-    <IsiSamping
+  const sidebarContent = (mobile: boolean) => (
+    <SidebarContent
       teams={teams}
       activeTeamId={activeTeamId}
       user={user}
       pathname={pathname}
-      onBantuan={() => {
-        aturDrawer(false);
-        aturBantuan(true);
+      onHelp={() => {
+        setDrawerOpen(false);
+        setHelpOpen(true);
       }}
-      onTutupPonsel={ponsel ? () => aturDrawer(false) : undefined}
+      onCloseMobile={mobile ? () => setDrawerOpen(false) : undefined}
     />
   );
 
   return (
     <div className="shell">
-      <aside className="side side-desktop" id="nav-samping" aria-label="Navigasi samping">
-        {isiSamping(false)}
+      <aside className="side side-desktop" id="side-nav" aria-label="Side navigation">
+        {sidebarContent(false)}
       </aside>
 
       <div className="main">
         <header className="topbar">
-          <div className="topbar-kiri">
+          <div className="topbar-left">
             <button
-              ref={menuPonselRef}
+              ref={mobileMenuRef}
               type="button"
-              className="ikon-btn topbar-menu"
-              aria-label="Buka menu navigasi"
+              className="icon-button topbar-menu"
+              aria-label="Open navigation menu"
               aria-haspopup="dialog"
-              aria-expanded={drawerBuka}
-              aria-controls="nav-ponsel"
+              aria-expanded={drawerOpen}
+              aria-controls="mobile-nav"
               onClick={() => {
-                tutupSemua();
-                aturDrawer(true);
+                closeAll();
+                setDrawerOpen(true);
               }}
             >
-              <Ikon nama="menu" ukuran={18} />
+              <Icon name="menu" size={18} />
             </button>
 
-            <Link href="/proyek" className="topbar-logo">
-              <span className="logo-tanda" aria-hidden="true">
+            <Link href="/projects" className="topbar-logo">
+              <span className="logo-mark" aria-hidden="true">
                 PM
               </span>
-              <span className="logo-teks">
-                <span className="logo-kata">Project</span>
+              <span className="logo-text">
+                <span className="logo-word">Project</span>
                 <span className="logo-sub">Manager</span>
               </span>
-              <span className="sr-only">— ke Proyek</span>
+              <span className="sr-only">— Go to Projects</span>
             </Link>
 
             <button
               type="button"
-              className="cari-pemicu"
+              className="search-trigger"
               aria-haspopup="dialog"
               onClick={() => {
-                tutupSemua();
-                aturCari(true);
+                closeAll();
+                setSearchOpen(true);
               }}
             >
-              <Ikon nama="search" ukuran={16} />
-              <span className="cari-teks">Cari proyek atau halaman…</span>
-              <span className="cari-kbd" aria-hidden="true">
+              <Icon name="search" size={16} />
+              <span className="search-text">Search projects or pages...</span>
+              <span className="search-kbd" aria-hidden="true">
                 <kbd className="kbd">Ctrl</kbd>
                 <kbd className="kbd">K</kbd>
               </span>
             </button>
           </div>
 
-          <div className="topbar-kanan">
+          <div className="topbar-right">
             <button
               type="button"
-              className="ikon-btn cari-ponsel"
-              aria-label="Cari proyek atau halaman"
+              className="icon-button search-mobile"
+              aria-label="Search projects or pages"
               aria-haspopup="dialog"
               onClick={() => {
-                tutupSemua();
-                aturCari(true);
+                closeAll();
+                setSearchOpen(true);
               }}
             >
-              <Ikon nama="search" ukuran={18} />
+              <Icon name="search" size={18} />
             </button>
 
             <button
               type="button"
               role="switch"
-              className="tema-switch"
-              aria-checked={tema === 'dark'}
-              aria-label={`Mode gelap: ${tema === 'dark' ? 'Gelap' : 'Terang'}`}
-              title={tema === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-              onClick={gantiTemaDanUmumkan}
+              className="theme-switch"
+              aria-checked={theme === 'dark'}
+              aria-label={`Dark mode: ${theme === 'dark' ? 'Dark' : 'Light'}`}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleThemeAndAnnounce}
             >
-              <span className="tema-switch-track" aria-hidden="true">
-                <span className="tema-switch-knob">
-                  <Ikon nama={tema === 'dark' ? 'moon' : 'sun'} ukuran={12} />
+              <span className="theme-switch-track" aria-hidden="true">
+                <span className="theme-switch-knob">
+                  <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={12} />
                 </span>
               </span>
-              <span className="tema-switch-teks" aria-hidden="true">
-                {tema === 'dark' ? 'Gelap' : 'Terang'}
+              <span className="theme-switch-text" aria-hidden="true">
+                {theme === 'dark' ? 'Dark' : 'Light'}
               </span>
             </button>
 
-            <div className="pop-bungkus" ref={notifRef}>
+            <div className="popover-wrapper" ref={notificationRef}>
               <button
-                ref={notifBtnRef}
+                ref={notificationButtonRef}
                 type="button"
-                className="ikon-btn"
-                aria-label="Pemberitahuan"
+                className="icon-button"
+                aria-label="Notifications"
                 aria-haspopup="true"
-                aria-expanded={notifBuka}
-                aria-controls={notifBuka ? 'panel-notif' : undefined}
+                aria-expanded={notificationsOpen}
+                aria-controls={notificationsOpen ? 'panel-notifications' : undefined}
                 onClick={() => {
-                  aturAkun(false);
-                  aturDrawer(false);
-                  aturNotif((v) => !v);
+                  setAccountOpen(false);
+                  setDrawerOpen(false);
+                  setNotificationsOpen((v) => !v);
                 }}
               >
-                <Ikon nama="bell" ukuran={18} />
+                <Icon name="bell" size={18} />
               </button>
-              {notifBuka ? <PanelNotif onTutup={() => aturNotif(false)} /> : null}
+              {notificationsOpen ? <NotificationPanel onClose={() => setNotificationsOpen(false)} /> : null}
             </div>
 
-            <div className="pop-bungkus" ref={akunRef}>
+            <div className="popover-wrapper" ref={accountRef}>
               <button
-                ref={akunBtnRef}
+                ref={accountButtonRef}
                 type="button"
-                className="profil-pemicu"
+                className="profile-trigger"
                 aria-haspopup="true"
-                aria-expanded={akunBuka}
-                aria-controls={akunBuka ? 'menu-akun' : undefined}
+                aria-expanded={accountOpen}
+                aria-controls={accountOpen ? 'account-menu' : undefined}
                 onClick={() => {
-                  aturNotif(false);
-                  aturDrawer(false);
-                  aturAkun((v) => !v);
+                  setNotificationsOpen(false);
+                  setDrawerOpen(false);
+                  setAccountOpen((v) => !v);
                 }}
               >
-                <span className="sr-only">Menu akun: </span>
+                <span className="sr-only">Account menu: </span>
                 <span className="av av-sm" data-tone="0" aria-hidden="true">
                   {initials(user.name)}
                 </span>
-                <span className="profil-teks">
+                <span className="profile-text">
                   <strong>{user.name}</strong>
                   <span>{roleLabel}</span>
                 </span>
-                <Ikon nama="chevronDown" ukuran={15} />
+                <Icon name="chevronDown" size={15} />
               </button>
 
-              {akunBuka ? (
-                <div className="pop-panel menu-profil" id="menu-akun">
-                  <div className="profil-kartu">
+              {accountOpen ? (
+                <div className="popover-panel menu-profile" id="account-menu">
+                  <div className="profile-card">
                     <span className="av av-md" data-tone="0" aria-hidden="true">
                       {initials(user.name)}
                     </span>
-                    <span className="profil-kartu-teks">
+                    <span className="profile-card-text">
                       <strong>{user.name}</strong>
                       <span>{user.email}</span>
                     </span>
                   </div>
-                  <nav aria-label="Menu akun">
-                    <ul className="menu-daftar">
+                  <nav aria-label="Account menu">
+                    <ul className="menu-list">
                       <li>
-                        <Link href="/proyek" className="menu-item" onClick={() => aturAkun(false)}>
-                          <Ikon nama="proyek" ukuran={16} />
-                          Proyek
+                        <Link href="/profile" className="menu-item" onClick={() => setAccountOpen(false)}>
+                          <Icon name="edit" size={16} />
+                          Profile settings
                         </Link>
                       </li>
                       <li>
-                        <Link href="/anggota" className="menu-item" onClick={() => aturAkun(false)}>
-                          <Ikon nama="users" ukuran={16} />
-                          Anggota tim
+                        <Link href="/projects" className="menu-item" onClick={() => setAccountOpen(false)}>
+                          <Icon name="project" size={16} />
+                          Projects
+                        </Link>
+                      </li>
+                      <li>
+                        <Link href="/members" className="menu-item" onClick={() => setAccountOpen(false)}>
+                          <Icon name="users" size={16} />
+                          Team members
+                        </Link>
+                      </li>
+                      <li>
+                        <Link href="/workspace" className="menu-item" onClick={() => setAccountOpen(false)}>
+                          <Icon name="settings" size={16} />
+                          Workspace settings
                         </Link>
                       </li>
                       <li>
@@ -340,36 +354,36 @@ function ShellInner({ user, teams, activeTeamId, projects, children }: Omit<Prop
                           type="button"
                           className="menu-item"
                           onClick={() => {
-                            aturAkun(false);
-                            aturBantuan(true);
+                            setAccountOpen(false);
+                            setHelpOpen(true);
                           }}
                         >
-                          <Ikon nama="help" ukuran={16} />
-                          Bantuan &amp; pintasan
+                          <Icon name="help" size={16} />
+                          Help &amp; shortcuts
                         </button>
                       </li>
                       <li>
-                        <button type="button" className="menu-item" onClick={gantiTemaDanUmumkan}>
-                          <Ikon nama={tema === 'dark' ? 'sun' : 'moon'} ukuran={16} />
-                          Ganti ke mode {tema === 'dark' ? 'terang' : 'gelap'}
+                        <button type="button" className="menu-item" onClick={toggleThemeAndAnnounce}>
+                          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+                          Switch to {theme === 'dark' ? 'light' : 'dark'} mode
                         </button>
                       </li>
                     </ul>
                   </nav>
-                  <div className="menu-pisah" />
-                  <ul className="menu-daftar">
+                  <div className="menu-divider" />
+                  <ul className="menu-list">
                     <li>
                       <button
                         type="button"
-                        className="menu-item keluar"
+                        className="menu-item leave"
                         onClick={() => {
-                          aturAkun(false);
-                          aturKeluarGalat(null);
-                          aturKeluar(true);
+                          setAccountOpen(false);
+                          setLeaveError(null);
+                          setLeaveOpen(true);
                         }}
                       >
-                        <Ikon nama="logout" ukuran={16} />
-                        Keluar
+                        <Icon name="logout" size={16} />
+                        Sign out
                       </button>
                     </li>
                   </ul>
@@ -379,120 +393,120 @@ function ShellInner({ user, teams, activeTeamId, projects, children }: Omit<Prop
           </div>
         </header>
 
-        <main id="konten" tabIndex={-1}>
-          <div className="halaman">{children}</div>
+        <main id="content" tabIndex={-1}>
+          <div className="page-content">{children}</div>
         </main>
       </div>
 
-      <DialogNavPonsel buka={drawerBuka} tutup={() => aturDrawer(false)}>
-        {isiSamping(true)}
-      </DialogNavPonsel>
+      <MobileNavDialog open={drawerOpen} close={() => setDrawerOpen(false)}>
+        {sidebarContent(true)}
+      </MobileNavDialog>
 
-      <nav className="dock" aria-label="Navigasi bawah">
-        {DOCK_UTAMA.map((item) => {
-          const terpilih = navAktif?.href === item.href;
+      <nav className="dock" aria-label="Bottom navigation">
+        {MAIN_DOCK.map((item) => {
+          const selected = activeNav?.href === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={kelas('dock-item', terpilih && 'aktif')}
-              aria-current={terpilih ? 'page' : undefined}
+              className={cn('dock-item', selected && 'active')}
+              aria-current={selected ? 'page' : undefined}
             >
-              <Ikon nama={item.ikon} ukuran={20} />
+              <Icon name={item.icon} size={20} />
               <span>{item.label}</span>
             </Link>
           );
         })}
         <button
           type="button"
-          className={kelas('dock-item', drawerBuka && 'aktif')}
+          className={cn('dock-item', drawerOpen && 'active')}
           aria-haspopup="dialog"
-          aria-expanded={drawerBuka}
-          aria-controls="nav-ponsel"
+          aria-expanded={drawerOpen}
+          aria-controls="mobile-nav"
           onClick={() => {
-            tutupSemua();
-            aturDrawer(true);
+            closeAll();
+            setDrawerOpen(true);
           }}
         >
-          <Ikon nama="menu" ukuran={20} />
+          <Icon name="menu" size={20} />
           <span>Menu</span>
         </button>
       </nav>
 
-      <SearchDialog buka={cariBuka} tutup={() => aturCari(false)} items={itemCari} />
+      <SearchDialog open={searchOpen} close={() => setSearchOpen(false)} items={searchItem} />
 
       <Dialog
-        buka={bantuanBuka}
-        tutup={() => aturBantuan(false)}
-        judul="Bantuan & pintasan"
-        deskripsi="Cara cepat menjelajah Project Manager dengan papan ketik."
-        ukuran="sm"
-        kaki={
-          <button type="button" className="tombol tombol-utama" onClick={() => aturBantuan(false)}>
-            Tutup
+        open={helpOpen}
+        close={() => setHelpOpen(false)}
+        title="Help & shortcuts"
+        description="Quick ways to explore Project Manager with the keyboard."
+        size="sm"
+        footer={
+          <button type="button" className="button button-primary" onClick={() => setHelpOpen(false)}>
+            Close
           </button>
         }
       >
-        <dl className="bantuan-daftar">
+        <dl className="help-list">
           <div>
             <dt>
-              <kbd className="kbd">Ctrl</kbd> + <kbd className="kbd">K</kbd> atau <kbd className="kbd">/</kbd>
+              <kbd className="kbd">Ctrl</kbd> + <kbd className="kbd">K</kbd> or <kbd className="kbd">/</kbd>
             </dt>
-            <dd>Membuka pencarian proyek dan halaman.</dd>
+            <dd>Open search for projects and pages.</dd>
           </div>
           <div>
             <dt>
               <kbd className="kbd">Esc</kbd>
             </dt>
-            <dd>Menutup dialog, panel, atau menu yang sedang terbuka.</dd>
+            <dd>Close open dialogs, panels, or menus.</dd>
           </div>
           <div>
-            <dt>Tombol Naik / Turun / Pindahkan ke</dt>
+            <dt>Up / Down / Move to buttons</dt>
             <dd>
-              Di kartu tugas Board, gunakan tombol ini untuk memindahkan tugas tanpa seret-lepas.
-              Perubahan langsung tersimpan dan diumumkan.
+              On a task card in the Board, use these buttons to move tasks without drag-and-drop.
+              Changes are saved and announced immediately.
             </dd>
           </div>
           <div>
-            <dt>Fokus setelah berpindah halaman</dt>
-            <dd>Fokus dipindahkan ke konten utama; tekan Tab untuk mulai dari navigasi.</dd>
+            <dt>Focus after changing page</dt>
+            <dd>Focus moves to the main content; press Tab to start from the navigation.</dd>
           </div>
         </dl>
       </Dialog>
 
       <Dialog
-        buka={keluarBuka}
-        tutup={() => {
-          if (!keluarPending) aturKeluar(false);
+        open={leaveOpen}
+        close={() => {
+          if (!leavePending) setLeaveOpen(false);
         }}
-        judul="Keluar dari akun?"
-        deskripsi="Sesi Anda akan diakhiri di perangkat ini. Data proyek dan tugas tetap tersimpan."
-        ukuran="sm"
-        kaki={
+        title="Sign out of your account?"
+        description="Your session will end on this device. Project and task data remains saved."
+        size="sm"
+        footer={
           <>
             <button
               type="button"
-              className="tombol tombol-ghost"
-              disabled={keluarPending}
-              onClick={() => aturKeluar(false)}
+              className="button button-ghost"
+              disabled={leavePending}
+              onClick={() => setLeaveOpen(false)}
             >
-              Batal
+              Cancel
             </button>
             <button
               type="button"
-              className="tombol tombol-bahaya"
-              disabled={keluarPending}
-              onClick={() => void keluarkan()}
+              className="button button-danger"
+              disabled={leavePending}
+              onClick={() => void signOut()}
             >
-              {keluarPending ? 'Keluar…' : 'Keluar'}
+              {leavePending ? 'Signing out...' : 'Sign out'}
             </button>
           </>
         }
       >
-        {keluarGalat ? (
-          <p className="form-alert galat" role="alert">
-            <Ikon nama="alert" ukuran={16} />
-            <span>{keluarGalat}</span>
+        {leaveError ? (
+          <p className="form-alert error" role="alert">
+            <Icon name="alert" size={16} />
+            <span>{leaveError}</span>
           </p>
         ) : null}
       </Dialog>

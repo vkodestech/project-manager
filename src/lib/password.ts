@@ -1,12 +1,12 @@
 import { hash, verify } from '@node-rs/argon2';
 
 /**
- * Hash kata sandi memakai Argon2id (parameter setara rekomendasi OWASP:
- * memori 19 MiB, 2 iterasi, paralelisme 1). Modul ini khusus server — jangan
- * pernah diimpor dari komponen client.
+ * Password hashing with Argon2id (parameters match OWASP recommendations:
+ * 19 MiB memory, 2 iterations, parallelism 1). This module is server-only —
+ * never import it from client components.
  */
 
-// Tanpa `algorithm`/`version`: default @node-rs/argon2 adalah Argon2id v0x13.
+// No `algorithm`/`version`: the @node-rs/argon2 default is Argon2id v0x13.
 export const ARGON2_OPTIONS = {
   memoryCost: 19456,
   timeCost: 2,
@@ -15,8 +15,8 @@ export const ARGON2_OPTIONS = {
 } as const;
 
 /**
- * Hash dummy untuk menyamakan waktu respons saat email tidak terdaftar
- * (mencegah enumerasi akun lewat timing). Bukan hash kata sandi pengguna.
+ * Dummy hash to equalize response time when an email is not registered
+ * (prevents account enumeration through timing). Not a user password hash.
  */
 const DUMMY_PASSWORD_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$TQDp6emxqgKVc/TkoYl/sA$CEvFso8+fI93++L+KyCezn2tF2petnxMkKq5C35bN4E';
@@ -30,9 +30,9 @@ function looksLikeArgon2Hash(value: string): boolean {
 }
 
 /**
- * Verifikasi kata sandi. Bila hash tersimpan tidak valid (mis. placeholder
- * akun lama), tetap jalankan verifikasi terhadap hash dummy agar waktu respons
- * setara, lalu kembalikan false.
+ * Verify a password. When the stored hash is invalid (e.g. a legacy account
+ * placeholder), still run verification against the dummy hash so the response
+ * time is equivalent, then return false.
  */
 export async function verifyPassword(
   storedHash: string | null | undefined,
@@ -42,7 +42,7 @@ export async function verifyPassword(
     try {
       await verify(DUMMY_PASSWORD_HASH, password);
     } catch {
-      // abaikan: hasil selalu false
+      // ignore: the result is always false
     }
     return false;
   }
@@ -53,11 +53,11 @@ export async function verifyPassword(
   }
 }
 
-/** Jalankan verifikasi dummy untuk email yang tidak terdaftar. */
+/** Run a dummy verification for an unregistered email. */
 export async function verifyDummyPassword(password: string): Promise<void> {
   try {
     await verify(DUMMY_PASSWORD_HASH, password);
   } catch {
-    // abaikan
+    // ignore
   }
 }
