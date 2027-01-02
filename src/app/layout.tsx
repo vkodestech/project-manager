@@ -32,7 +32,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const side = store.get('vk-side')?.value === 'collapsed' ? 'collapsed' : 'expanded';
 
   return (
-    <html lang="en" data-theme={theme} data-side={side}>
+    // Browser extensions (e.g. LastPass) inject attributes on <html> before hydration;
+    // suppress warnings for those attributes while keeping the SSR'd theme/side intact.
+    <html lang="en" data-theme={theme} data-side={side} suppressHydrationWarning>
       <body>
         <a className="skip-link" href="#content">
           Skip to main content

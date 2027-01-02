@@ -9,7 +9,10 @@ import {
   PROJECT_STATUS_LABELS,
   type ProjectStatus,
 } from '@/domain/projects';
-import { ProjectForm } from '@/components/projects/project-form';
+import {
+  ProjectForm,
+  type ProjectDivisionOption,
+} from '@/components/projects/project-form';
 import { ProjectStatus as ProjectStatusBadge } from '@/components/projects/project-status';
 import { Dialog } from '@/components/shell/dialog';
 import { Icon } from '@/components/shell/icons';
@@ -27,6 +30,7 @@ const STATUS_FILTER_OPTIONS: readonly SelectMenuOption[] = [
 export interface ProjectItem {
   readonly id: string;
   readonly name: string;
+  readonly division: { readonly id: string; readonly name: string } | null;
   readonly description: string | null;
   readonly status: ProjectStatus;
   readonly archivedAt: string | null;
@@ -41,6 +45,8 @@ interface Props {
   readonly archived: boolean;
   readonly teamName: string;
   readonly statusFilter?: ProjectStatus | '';
+  readonly divisionFilter?: string;
+  readonly divisions: readonly ProjectDivisionOption[];
 }
 
 export function ProjectList({
@@ -49,6 +55,8 @@ export function ProjectList({
   archived,
   teamName,
   statusFilter = '',
+  divisionFilter = '',
+  divisions,
 }: Props) {
   const router = useRouter();
   const announce = useAnnounce();
@@ -145,13 +153,32 @@ export function ProjectList({
           {archived ? <input type="hidden" name="archived" value="1" /> : null}
           <label id="filter-status-label" htmlFor="filter-status">Status</label>
           <SelectMenu
-            key={statusFilter}
+            key={`status:${statusFilter}`}
             id="filter-status"
             name="status"
             defaultValue={statusFilter}
             labelledBy="filter-status-label"
             options={STATUS_FILTER_OPTIONS}
           />
+          {divisions.length > 0 ? (
+            <>
+              <label id="filter-division-label" htmlFor="filter-division">Division</label>
+              <SelectMenu
+                key={`division:${divisionFilter}`}
+                id="filter-division"
+                name="divisionId"
+                defaultValue={divisionFilter}
+                labelledBy="filter-division-label"
+                options={[
+                  { value: '', label: 'All divisions' },
+                  ...divisions.map((division) => ({
+                    value: division.id,
+                    label: division.name,
+                  })),
+                ]}
+              />
+            </>
+          ) : null}
           <button type="submit" className="button button-small">
             Filter
           </button>
@@ -160,6 +187,9 @@ export function ProjectList({
           {projects.length} {projects.length === 1 ? 'project' : 'projects'}{' '}
           {archived ? 'in the archive' : 'active'}
           {statusFilter ? ` · status ${PROJECT_STATUS_LABELS[statusFilter]}` : ''}
+          {divisionFilter
+            ? ` · division ${divisions.find((division) => division.id === divisionFilter)?.name ?? ''}`
+            : ''}
         </p>
       </div>
 
@@ -187,6 +217,17 @@ export function ProjectList({
                 <p>
                   There are no projects with status {PROJECT_STATUS_LABELS[statusFilter]} yet. Change
                   the status filter or show all projects.
+                </p>
+                <Link href="/projects" className="button">
+                  Show all projects
+                </Link>
+              </>
+            ) : divisionFilter ? (
+              <>
+                <h2>No projects in this division</h2>
+                <p>
+                  There are no projects assigned to this division yet. Change the division filter or
+                  show all projects.
                 </p>
                 <Link href="/projects" className="button">
                   Show all projects
@@ -222,6 +263,14 @@ export function ProjectList({
                   ) : null}
                 </div>
               </div>
+              {project.division ? (
+                <p className="note">
+                  <span className="badge outline">
+                    <Icon name="division" size={13} />
+                    {project.division.name}
+                  </span>
+                </p>
+              ) : null}
               {project.description ? <p className="project-description">{project.description}</p> : null}
 
               <div className="project-progress">
@@ -294,9 +343,11 @@ export function ProjectList({
                 name: editTarget.name,
                 description: editTarget.description,
                 status: editTarget.status,
+                divisionId: editTarget.division?.id ?? null,
               }
             : null
         }
+        divisions={divisions}
         close={closeForm}
         onSaved={() => setEditTarget(null)}
       />

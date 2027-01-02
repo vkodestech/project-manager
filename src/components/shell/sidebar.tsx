@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from './icons';
+import { BrandLogo, LogoMark } from './logo';
 import { cn } from './format';
-import { MAIN_NAV, activeAt } from './nav';
+import { MAIN_NAV, activeAt } from './navigation';
 import { TeamPicker, ROLE_LABELS, type TeamSummary } from './team-picker';
 import { useSide } from './providers';
 
@@ -38,14 +39,21 @@ export function SidebarContent({
   return (
     <>
       <div className="side-header">
-        <Link href="/projects" className="logo">
-          <span className="logo-mark" aria-hidden="true">
-            PM
-          </span>
-          <span className="logo-text">
-            <span className="logo-word">Project</span>
-            <span className="logo-sub">Manager</span>
-          </span>
+        <Link
+          href="/projects"
+          className="logo logo-lockup"
+          style={
+            {
+              gap: '8px',
+              '--logo-mark-size': '34px',
+              '--logo-mark-radius': '10px',
+              '--logo-mark-glyph': '17px',
+              '--logo-wordmark-size': '16px',
+            } as CSSProperties
+          }
+        >
+          <LogoMark />
+          <BrandLogo variant="stacked" />
           <span className="sr-only">— Go to Projects</span>
         </Link>
         {onCloseMobile ? (

@@ -1,9 +1,10 @@
+import { validateTeamMemberUpdate } from '@/domain/teams';
 import { requireApiTeam } from '@/server/api-auth';
 import { isSameOriginRequest, jsonError, jsonOk, readJsonBody, rejectCsrf, withApi } from '@/server/http';
 import { logEvent } from '@/server/logger';
 import {
-  changeTeamMemberRole,
   removeTeamMemberFromTeam,
+  updateTeamMember,
 } from '@/server/team-members';
 import { clearTeamCookie, listMemberships, setTeamCookie } from '@/server/workspace';
 
@@ -16,7 +17,7 @@ interface RouteContext {
 const ADMIN_ROLE_MESSAGE = 'Only team admins can change member roles.';
 const ADMIN_REMOVE_MESSAGE = 'Only team admins can remove members.';
 
-/** PATCH /api/teams/members/[id] — change a member's role (active team ADMIN only). */
+/** PATCH /api/teams/members/[id] — change role and/or division (active team ADMIN only). */
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   return withApi(request, async ({ requestId }) => {
     if (!isSameOriginRequest(request)) return rejectCsrf(requestId);
@@ -28,23 +29,35 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     const body = await readJsonBody(request);
     if (!body) return jsonError(400, 'INVALID_BODY', 'Invalid request.');
 
-    const role = body.role === 'ADMIN' || body.role === 'MEMBER' ? body.role : null;
-    if (!role) {
-      return jsonError(422, 'VALIDATION_ERROR', 'Check the member role again.', {
-        fields: { role: 'Role must be Admin or Member.' },
+    const parsed = validateTeamMemberUpdate(body);
+    if (!parsed.ok) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Check the member data again.', {
+        fields: parsed.fields,
       });
     }
 
-    const result = await changeTeamMemberRole(auth.teamId, id, role);
+    const result = await updateTeamMember(auth.teamId, id, parsed.value);
     if (!result.ok) {
       if (result.code === 'NOT_FOUND') {
         return jsonError(404, 'MEMBER_NOT_FOUND', 'Member not found.');
       }
+      if (result.code === 'DIVISION_NOT_FOUND') {
+        return jsonError(422, 'VALIDATION_ERROR', result.message, {
+          fields: { divisionId: result.message },
+        });
+      }
       return jsonError(409, 'LAST_ADMIN', result.message);
     }
 
-    logEvent('info', 'team.member.role_changed', { requestId, teamId: auth.teamId, role });
-    return jsonOk({ members: result.members, member: { userId: id, role } });
+    logEvent('info', 'team.member.updated', {
+      requestId,
+      teamId: auth.teamId,
+      ...(parsed.value.role ? { role: parsed.value.role } : {}),
+    });
+    return jsonOk({
+      members: result.members,
+      member: { userId: id, ...parsed.value },
+    });
   });
 }
 

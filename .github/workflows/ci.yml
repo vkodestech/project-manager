@@ -94,7 +94,7 @@ jobs:
           --health-retries=10
     env:
       DATABASE_URL: postgresql://project_manager:project_manager@127.0.0.1:5432/project_manager?schema=public
-      SESSION_SECRET: ci-only-session-secret-minimal-32-bytes-long
+      SESSION_SECRET: ci-container-smoke-9f4a2c7e1b8d6a3f0e5c8b2d9a7f4c1e
     steps:
       - uses: actions/checkout@v4
       - name: Validate production Docker Compose configuration

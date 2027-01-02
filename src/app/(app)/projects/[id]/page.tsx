@@ -7,6 +7,7 @@ import { ProjectFiles } from '@/components/projects/project-file';
 import { ProjectStatus } from '@/components/projects/project-status';
 import { EditProject } from '@/components/projects/edit-project';
 import { Icon } from '@/components/shell/icons';
+import { listDivisionOptions } from '@/server/divisions';
 import { getProjectAccess, getProjectDetail, listProjectFiles } from '@/server/projects';
 import { requireUser } from '@/server/auth';
 import { listBoardTasks, listTeamMembers } from '@/server/tasks';
@@ -32,11 +33,12 @@ export default async function ProjectDetailPage({ params }: Props) {
 
   const { project, membership } = access;
   const archived = project.archivedAt !== null;
-  const [detail, tasks, members, files] = await Promise.all([
+  const [detail, tasks, members, files, divisions] = await Promise.all([
     getProjectDetail(project.id),
     listBoardTasks(project.id, project.teamId),
     listTeamMembers(project.teamId),
     listProjectFiles(project.id),
+    listDivisionOptions(project.teamId),
   ]);
   if (!detail) notFound();
 
@@ -58,6 +60,12 @@ export default async function ProjectDetailPage({ params }: Props) {
           {project.description ? <p className="page-sub">{project.description}</p> : null}
           <div className="detail-meta">
             <ProjectStatus status={detail.status} />
+            {detail.division ? (
+              <span className="badge outline">
+                <Icon name="division" size={13} />
+                {detail.division.name}
+              </span>
+            ) : null}
             {archived ? (
               <span className="badge warning">
                 <Icon name="lock" size={13} />
@@ -99,7 +107,9 @@ export default async function ProjectDetailPage({ params }: Props) {
                 name: detail.name,
                 description: detail.description,
                 status: detail.status,
+                divisionId: detail.division?.id ?? null,
               }}
+              divisions={divisions}
             />
           ) : null}
           {membership.role === 'ADMIN' ? (

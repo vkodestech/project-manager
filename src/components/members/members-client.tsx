@@ -14,15 +14,24 @@ export interface Member {
   readonly name: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
+  readonly division: { readonly id: string; readonly name: string } | null;
 }
 
 export interface InvitationItem {
   readonly id: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
+  readonly division: { readonly id: string; readonly name: string } | null;
   readonly status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
   readonly expiresAt: string;
   readonly createdAt: string;
+}
+
+export interface MemberDivisionOption {
+  readonly id: string;
+  readonly name: string;
 }
 
 interface Props {
@@ -31,6 +40,7 @@ interface Props {
   readonly role: TeamRole;
   readonly members: readonly Member[];
   readonly invitations: readonly InvitationItem[];
+  readonly divisions: readonly MemberDivisionOption[];
 }
 
 const ROLE_LABELS: Record<TeamRole, string> = {
@@ -55,6 +65,7 @@ export function ManageMembers({
   role,
   members,
   invitations,
+  divisions,
 }: Props) {
   const router = useRouter();
   const announce = useAnnounce();
@@ -69,6 +80,7 @@ export function ManageMembers({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<TeamRole>('MEMBER');
+  const [inviteDivisionId, setInviteDivisionId] = useState('');
   const [inviteFieldErrors, setInviteFieldErrors] = useState<Record<string, string>>({});
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [invitePending, setInvitePending] = useState(false);
@@ -78,6 +90,7 @@ export function ManageMembers({
   const [addEmail, setAddEmail] = useState('');
   const [addPassword, setAddPassword] = useState('');
   const [addRole, setAddRole] = useState<TeamRole>('MEMBER');
+  const [addDivisionId, setAddDivisionId] = useState('');
   const [addFieldErrors, setAddFieldErrors] = useState<Record<string, string>>({});
   const [addError, setAddError] = useState<string | null>(null);
   const [addPending, setAddPending] = useState(false);
@@ -97,6 +110,7 @@ export function ManageMembers({
   function openInvite() {
     setEmail('');
     setInviteRole('MEMBER');
+    setInviteDivisionId('');
     setInviteFieldErrors({});
     setInviteError(null);
     setInviteWarning(null);
@@ -113,6 +127,7 @@ export function ManageMembers({
     setAddEmail('');
     setAddPassword('');
     setAddRole('MEMBER');
+    setAddDivisionId('');
     setAddFieldErrors({});
     setAddError(null);
   }
@@ -140,6 +155,7 @@ export function ManageMembers({
       email: addEmail,
       password: addPassword,
       role: addRole,
+      divisionId: addDivisionId.length > 0 ? addDivisionId : null,
     });
     setAddPending(false);
     if (!result.ok) {
@@ -167,7 +183,11 @@ export function ManageMembers({
 
     const result = await postJson<{ invitation: InvitationItem; emailSent: boolean }>(
       '/api/teams/invitations',
-      { email, role: inviteRole },
+      {
+        email,
+        role: inviteRole,
+        divisionId: inviteDivisionId.length > 0 ? inviteDivisionId : null,
+      },
     );
     setInvitePending(false);
     if (!result.ok) {
@@ -207,6 +227,25 @@ export function ManageMembers({
       return;
     }
     announce(`Role of ${member.name} changed to ${ROLE_LABELS[newRole]}.`);
+    router.refresh();
+  }
+
+  async function changeDivision(member: Member, newDivisionId: string) {
+    if (busy) return;
+    setBusy(`division:${member.userId}`);
+    setActionError(null);
+    const result = await patchJson<{ member: { userId: string; divisionId: string | null } }>(
+      `/api/teams/members/${member.userId}`,
+      { divisionId: newDivisionId.length > 0 ? newDivisionId : null },
+    );
+    setBusy(null);
+    if (!result.ok) {
+      setActionError(result.error.message ?? 'Failed to change member division. Try again.');
+      return;
+    }
+    const divisionName =
+      divisions.find((division) => division.id === newDivisionId)?.name ?? 'Unassigned';
+    announce(`${member.name} moved to ${divisionName}.`);
     router.refresh();
   }
 
@@ -387,10 +426,27 @@ export function ManageMembers({
                     {member.name}
                     {isSelf ? ' (You)' : ''}
                   </strong>
-                  <span>{member.email}</span>
+                  <span>
+                    {member.email}
+                    {member.division ? ` · ${member.division.name}` : ' · No division'}
+                  </span>
                 </span>
                 {admin ? (
                   <>
+                    <select
+                      className="form-input member-role"
+                      aria-label={`Division for ${member.name}`}
+                      value={member.divisionId ?? ''}
+                      disabled={busyRow}
+                      onChange={(event) => void changeDivision(member, event.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {divisions.map((division) => (
+                        <option key={division.id} value={division.id}>
+                          {division.name}
+                        </option>
+                      ))}
+                    </select>
                     <select
                       className="form-input member-role"
                       aria-label={`Role for ${member.name}`}
@@ -470,8 +526,9 @@ export function ManageMembers({
                   <span className="member-text">
                     <strong>{invitation.email}</strong>
                     <span>
-                      Role: {ROLE_LABELS[invitation.role]} · Expires{' '}
-                      {formatDate(invitation.expiresAt)}
+                      Role: {ROLE_LABELS[invitation.role]}
+                      {invitation.division ? ` · Division: ${invitation.division.name}` : ''} ·
+                      Expires {formatDate(invitation.expiresAt)}
                     </span>
                   </span>
                   <div className="member-actions">
@@ -657,6 +714,38 @@ export function ManageMembers({
               </p>
             )}
           </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="add-division">
+              Division <span className="form-hint">(optional)</span>
+            </label>
+            <select
+              id="add-division"
+              name="divisionId"
+              className="form-input"
+              value={addDivisionId}
+              onChange={(event) => setAddDivisionId(event.target.value)}
+              aria-invalid={addFieldErrors.divisionId ? true : undefined}
+              aria-describedby={
+                addFieldErrors.divisionId ? 'add-division-error' : 'add-division-hint'
+              }
+            >
+              <option value="">Unassigned</option>
+              {divisions.map((division) => (
+                <option key={division.id} value={division.id}>
+                  {division.name}
+                </option>
+              ))}
+            </select>
+            {addFieldErrors.divisionId ? (
+              <p id="add-division-error" className="form-error" role="alert">
+                {addFieldErrors.divisionId}
+              </p>
+            ) : (
+              <p id="add-division-hint" className="form-hint">
+                Divisions can be managed on the Divisions page.
+              </p>
+            )}
+          </div>
         </form>
       </Dialog>
 
@@ -737,6 +826,38 @@ export function ManageMembers({
             <p id="invite-role-hint" className="form-hint">
               Admins can manage projects, members, and team invitations.
             </p>
+          </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="invite-division">
+              Division <span className="form-hint">(optional)</span>
+            </label>
+            <select
+              id="invite-division"
+              name="divisionId"
+              className="form-input"
+              value={inviteDivisionId}
+              onChange={(event) => setInviteDivisionId(event.target.value)}
+              aria-invalid={inviteFieldErrors.divisionId ? true : undefined}
+              aria-describedby={
+                inviteFieldErrors.divisionId ? 'invite-division-error' : 'invite-division-hint'
+              }
+            >
+              <option value="">Unassigned</option>
+              {divisions.map((division) => (
+                <option key={division.id} value={division.id}>
+                  {division.name}
+                </option>
+              ))}
+            </select>
+            {inviteFieldErrors.divisionId ? (
+              <p id="invite-division-error" className="form-error" role="alert">
+                {inviteFieldErrors.divisionId}
+              </p>
+            ) : (
+              <p id="invite-division-hint" className="form-hint">
+                Applied automatically when the invitation is accepted.
+              </p>
+            )}
           </div>
         </form>
       </Dialog>

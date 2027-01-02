@@ -13,14 +13,19 @@ describe('validateProjectCreate', () => {
     const result = validateProjectCreate({ name: '  Cashier App  ', description: '  Notes  ' });
     expect(result).toEqual({
       ok: true,
-      value: { name: 'Cashier App', description: 'Notes', status: 'ACTIVE' },
+      value: {
+        name: 'Cashier App',
+        description: 'Notes',
+        status: 'ACTIVE',
+        divisionId: null,
+      },
     });
   });
 
   it('accepts valid project statuses and rejects unknown statuses', () => {
     expect(validateProjectCreate({ name: 'Project', status: 'ON_HOLD' })).toEqual({
       ok: true,
-      value: { name: 'Project', description: null, status: 'ON_HOLD' },
+      value: { name: 'Project', description: null, status: 'ON_HOLD', divisionId: null },
     });
     for (const status of ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED']) {
       const result = validateProjectCreate({ name: `Project ${status}`, status });
@@ -79,6 +84,14 @@ describe('validateProjectUpdate', () => {
     expect(validateProjectUpdate({ status: 'COMPLETED' })).toEqual({
       ok: true,
       value: { status: 'COMPLETED' },
+    });
+    expect(validateProjectUpdate({ divisionId: ' div_1 ' })).toEqual({
+      ok: true,
+      value: { divisionId: 'div_1' },
+    });
+    expect(validateProjectUpdate({ divisionId: null })).toEqual({
+      ok: true,
+      value: { divisionId: null },
     });
   });
 

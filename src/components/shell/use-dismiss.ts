@@ -12,14 +12,16 @@ export function useDismiss(
   active: boolean,
   close: () => void,
   trigger?: RefObject<HTMLElement | null>,
+  secondaryRef?: RefObject<HTMLElement | null>,
 ): void {
   useEffect(() => {
     if (!active) return;
 
     function onPointerDown(event: PointerEvent) {
-      const el = ref.current;
-      if (!el) return;
-      if (event.target instanceof Node && !el.contains(event.target)) close();
+      if (!(event.target instanceof Node)) return;
+      const insidePrimary = ref.current?.contains(event.target) ?? false;
+      const insideSecondary = secondaryRef?.current?.contains(event.target) ?? false;
+      if (!insidePrimary && !insideSecondary) close();
     }
 
     function onKeyDown(event: KeyboardEvent) {
@@ -36,5 +38,5 @@ export function useDismiss(
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [ref, active, close, trigger]);
+  }, [ref, secondaryRef, active, close, trigger]);
 }

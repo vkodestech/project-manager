@@ -4,6 +4,7 @@ import { ManageMembers } from '@/components/members/members-client';
 import { Icon } from '@/components/shell/icons';
 import { SelectActiveTeam } from '@/components/shell/select-active-team';
 import { requireUser } from '@/server/auth';
+import { listDivisionOptions } from '@/server/divisions';
 import { listTeamMembers } from '@/server/tasks';
 import { listTeamInvitations } from '@/server/team-invitations';
 import { getWorkspaceContext } from '@/server/workspace';
@@ -62,9 +63,10 @@ export default async function MembersPage() {
   }
 
   const team = context.activeTeam;
-  const [members, invitations] = await Promise.all([
+  const [members, invitations, divisions] = await Promise.all([
     listTeamMembers(team.teamId),
     team.role === 'ADMIN' ? listTeamInvitations(team.teamId) : Promise.resolve([]),
+    listDivisionOptions(team.teamId),
   ]);
 
   return (
@@ -75,6 +77,7 @@ export default async function MembersPage() {
         role={team.role}
         members={members}
         invitations={invitations}
+        divisions={divisions}
       />
     </div>
   );

@@ -11,6 +11,7 @@ export const MAIN_NAV: readonly ItemNav[] = [
   { href: '/projects', label: 'Projects', icon: 'project' },
   { href: '/board', label: 'Board', icon: 'board' },
   { href: '/members', label: 'Members', icon: 'users' },
+  { href: '/divisions', label: 'Divisions', icon: 'division' },
   { href: '/workspace', label: 'Workspace settings', icon: 'settings' },
 ];
 

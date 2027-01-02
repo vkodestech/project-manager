@@ -207,6 +207,7 @@ describe('validateTeamMemberCreate (add member manually)', () => {
         email: 'siti@example.com',
         password: 'Secret12345!',
         role: 'MEMBER',
+        divisionId: null,
       },
     });
   });

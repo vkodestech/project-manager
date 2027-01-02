@@ -1,15 +1,20 @@
 'use client';
 
 import { useState } from 'react';
-import { ProjectForm, type ProjectFormTarget } from './project-form';
+import {
+  ProjectForm,
+  type ProjectDivisionOption,
+  type ProjectFormTarget,
+} from './project-form';
 import { Icon } from '@/components/shell/icons';
 
 interface Props {
   readonly project: ProjectFormTarget;
+  readonly divisions: readonly ProjectDivisionOption[];
 }
 
 /** Edit project button & dialog on the details page (ADMIN only, active projects). */
-export function EditProject({ project }: Props) {
+export function EditProject({ project, divisions }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -22,6 +27,7 @@ export function EditProject({ project }: Props) {
         open={open}
         mode="edit"
         project={project}
+        divisions={divisions}
         close={() => setOpen(false)}
       />
     </>

@@ -7,11 +7,19 @@ import {
   type ProjectProgress,
   type ProjectStatus,
 } from '@/domain/projects';
+import { divisionExistsInTeam } from './divisions';
 import { getMembership } from './workspace';
+
+export interface ProjectDivisionRef {
+  readonly id: string;
+  readonly name: string;
+}
 
 export interface ProjectRecord {
   readonly id: string;
   readonly teamId: string;
+  readonly divisionId: string | null;
+  readonly division: ProjectDivisionRef | null;
   readonly name: string;
   readonly description: string | null;
   readonly status: ProjectStatus;
@@ -23,6 +31,7 @@ export interface ProjectRecord {
 export interface ProjectListItem {
   readonly id: string;
   readonly name: string;
+  readonly division: ProjectDivisionRef | null;
   readonly description: string | null;
   readonly status: ProjectStatus;
   readonly archivedAt: string | null;
@@ -40,6 +49,8 @@ export interface ProjectDetail extends ProjectListItem {
 const PROJECT_SELECT = {
   id: true,
   teamId: true,
+  divisionId: true,
+  division: { select: { id: true, name: true } },
   name: true,
   description: true,
   status: true,
@@ -57,6 +68,7 @@ function toDetail(
     id: project.id,
     teamId: project.teamId,
     name: project.name,
+    division: project.division,
     description: project.description,
     status: project.status,
     archivedAt: project.archivedAt ? project.archivedAt.toISOString() : null,
@@ -71,13 +83,18 @@ function toDetail(
 /** List one team's projects (active or archived) with task counts & progress. */
 export async function listProjects(
   teamId: string,
-  options: { readonly archived: boolean; readonly status?: ProjectStatus },
+  options: {
+    readonly archived: boolean;
+    readonly status?: ProjectStatus;
+    readonly divisionId?: string;
+  },
 ): Promise<ProjectListItem[]> {
   const projects = await prisma.project.findMany({
     where: {
       teamId,
       archivedAt: options.archived ? { not: null } : null,
       ...(options.status ? { status: options.status } : {}),
+      ...(options.divisionId ? { divisionId: options.divisionId } : {}),
     },
     orderBy: options.archived
       ? [{ archivedAt: 'desc' }, { id: 'asc' }]
@@ -85,6 +102,7 @@ export async function listProjects(
     select: {
       id: true,
       name: true,
+      division: { select: { id: true, name: true } },
       description: true,
       status: true,
       archivedAt: true,
@@ -109,6 +127,7 @@ export async function listProjects(
     return {
       id: project.id,
       name: project.name,
+      division: project.division,
       description: project.description,
       status: project.status,
       archivedAt: project.archivedAt ? project.archivedAt.toISOString() : null,
@@ -176,17 +195,24 @@ function isProjectNameConflict(error: unknown): boolean {
 
 export type CreateProjectResult =
   | { readonly ok: true; readonly project: ProjectDetail }
-  | { readonly ok: false; readonly code: 'DUPLICATE_NAME' };
+  | { readonly ok: false; readonly code: 'DUPLICATE_NAME' | 'DIVISION_NOT_FOUND' };
 
 export async function createProject(
   teamId: string,
   userId: string,
   input: ProjectInput,
 ): Promise<CreateProjectResult> {
+  if (
+    input.divisionId !== null &&
+    !(await divisionExistsInTeam(prisma, teamId, input.divisionId))
+  ) {
+    return { ok: false, code: 'DIVISION_NOT_FOUND' };
+  }
   try {
     const project = await prisma.project.create({
       data: {
         teamId,
+        divisionId: input.divisionId,
         name: input.name,
         description: input.description,
         status: input.status,
@@ -203,13 +229,23 @@ export async function createProject(
 
 export type UpdateProjectResult =
   | { readonly ok: true; readonly project: ProjectDetail }
-  | { readonly ok: false; readonly code: 'DUPLICATE_NAME' | 'NOT_FOUND' };
+  | {
+      readonly ok: false;
+      readonly code: 'DUPLICATE_NAME' | 'NOT_FOUND' | 'DIVISION_NOT_FOUND';
+    };
 
 export async function updateProject(
   projectId: string,
   teamId: string,
   input: Partial<ProjectInput>,
 ): Promise<UpdateProjectResult> {
+  if (
+    input.divisionId !== undefined &&
+    input.divisionId !== null &&
+    !(await divisionExistsInTeam(prisma, teamId, input.divisionId))
+  ) {
+    return { ok: false, code: 'DIVISION_NOT_FOUND' };
+  }
   try {
     const result = await prisma.project.updateMany({
       where: { id: projectId, teamId },
@@ -217,6 +253,7 @@ export async function updateProject(
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.divisionId !== undefined ? { divisionId: input.divisionId } : {}),
       },
     });
     if (result.count === 0) return { ok: false, code: 'NOT_FOUND' };

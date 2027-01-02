@@ -3,7 +3,12 @@
  *
  * F5/F6:
  * - Title is required, 1–200 characters; status/priority must be valid enum
- *   values; due date is a date without time (strict YYYY-MM-DD format).
+ *   values; due date and deadline are dates without time (strict YYYY-MM-DD
+ *   format). When both are set, deadline must be on or after dueDate.
+ * - Delay is derived (never stored) from dueDate, deadline, status, and
+ *   completedAt. Open tasks past due but within deadline are DUE_PASSED; past
+ *   deadline (or past due with no deadline) are DELAYED. Done tasks are
+ *   DONE_ON_TIME / DONE_LATE based on their completion date.
  * - Board column order: ascending position then id as tie-breaker.
  * - Card moves are deterministic: the card is removed from the source column,
  *   inserted at the clamped target index, then source/target column positions
@@ -51,6 +56,8 @@ export interface TaskCreateInput {
   readonly assigneeId: string | null;
   /** Date without time, YYYY-MM-DD format. */
   readonly dueDate: string | null;
+  /** Date without time, YYYY-MM-DD format; must be on/after dueDate when both set. */
+  readonly deadline: string | null;
 }
 
 export interface TaskUpdateInput {
@@ -59,6 +66,7 @@ export interface TaskUpdateInput {
   readonly priority?: TaskPriority;
   readonly assigneeId?: string | null;
   readonly dueDate?: string | null;
+  readonly deadline?: string | null;
 }
 
 export interface TaskMoveInput {
@@ -143,19 +151,43 @@ function readAssigneeId(raw: unknown, fields: Record<string, string>): string | 
   return assigneeId;
 }
 
-function readDueDate(raw: unknown, fields: Record<string, string>): string | null {
+function readDateField(
+  raw: unknown,
+  field: 'dueDate' | 'deadline',
+  fields: Record<string, string>,
+): string | null {
+  const label = field === 'dueDate' ? 'due date' : 'deadline';
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') {
-    fields.dueDate = 'Invalid due date.';
+    fields[field] = `Invalid ${label}.`;
     return null;
   }
-  const dueDate = raw.trim();
-  if (dueDate.length === 0) return null;
-  if (!isValidDateOnly(dueDate)) {
-    fields.dueDate = 'Invalid due date (use YYYY-MM-DD format).';
+  const value = raw.trim();
+  if (value.length === 0) return null;
+  if (!isValidDateOnly(value)) {
+    fields[field] = `Invalid ${label} (use YYYY-MM-DD format).`;
     return null;
   }
-  return dueDate;
+  return value;
+}
+
+function readDueDate(raw: unknown, fields: Record<string, string>): string | null {
+  return readDateField(raw, 'dueDate', fields);
+}
+
+function readDeadline(raw: unknown, fields: Record<string, string>): string | null {
+  return readDateField(raw, 'deadline', fields);
+}
+
+/** Merged-schedule validation used by PATCH when only one date is supplied. */
+export function validateTaskSchedule(
+  dueDate: string | null,
+  deadline: string | null,
+): { readonly deadline?: string } | null {
+  if (dueDate && deadline && deadline < dueDate) {
+    return { deadline: 'Deadline must be on or after the due date.' };
+  }
+  return null;
 }
 
 export function validateTaskCreate(body: Record<string, unknown>): ValidationResult<TaskCreateInput> {
@@ -171,6 +203,9 @@ export function validateTaskCreate(body: Record<string, unknown>): ValidationRes
 
   const assigneeId = readAssigneeId(body.assigneeId, fields);
   const dueDate = readDueDate(body.dueDate, fields);
+  const deadline = readDeadline(body.deadline, fields);
+  const scheduleError = validateTaskSchedule(dueDate, deadline);
+  if (scheduleError && !fields.deadline) Object.assign(fields, scheduleError);
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return {
@@ -182,6 +217,7 @@ export function validateTaskCreate(body: Record<string, unknown>): ValidationRes
       priority: rawPriority as TaskPriority,
       assigneeId,
       dueDate,
+      deadline,
     },
   };
 }
@@ -194,6 +230,7 @@ export function validateTaskUpdate(body: Record<string, unknown>): ValidationRes
     priority?: TaskPriority;
     assigneeId?: string | null;
     dueDate?: string | null;
+    deadline?: string | null;
   } = {};
 
   if (hasField(body, 'title')) value.title = readTitle(body.title, fields);
@@ -204,6 +241,7 @@ export function validateTaskUpdate(body: Record<string, unknown>): ValidationRes
   }
   if (hasField(body, 'assigneeId')) value.assigneeId = readAssigneeId(body.assigneeId, fields);
   if (hasField(body, 'dueDate')) value.dueDate = readDueDate(body.dueDate, fields);
+  if (hasField(body, 'deadline')) value.deadline = readDeadline(body.deadline, fields);
 
   if (Object.keys(fields).length === 0 && Object.keys(value).length === 0) {
     fields._form = 'No changes were sent.';
@@ -368,6 +406,107 @@ export function isTaskOverdue(
   return dueDate < todayDateOnly;
 }
 
+/** Workspace business timezone used for "today" and completion dates. */
+export const TASK_TIME_ZONE = 'Asia/Jakarta';
+
+const JAKARTA_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: TASK_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Today's date (YYYY-MM-DD) in Asia/Jakarta, independent of server timezone. */
 export function todayDateOnly(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  const parts = JAKARTA_DATE_FORMATTER.formatToParts(now);
+  const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
+  const month = parts.find((part) => part.type === 'month')?.value ?? '01';
+  const day = parts.find((part) => part.type === 'day')?.value ?? '01';
+  return `${year}-${month}-${day}`;
+}
+
+export type TaskDelayLevel =
+  | 'NONE'
+  | 'ON_TRACK'
+  | 'DUE_PASSED'
+  | 'DELAYED'
+  | 'DONE_ON_TIME'
+  | 'DONE_LATE';
+
+export interface TaskDelayInfo {
+  readonly level: TaskDelayLevel;
+  /** Whole days past dueDate (0 when not past due / no dueDate). */
+  readonly daysLateDue: number;
+  /** Whole days past deadline (0 when not past deadline / no deadline). */
+  readonly daysLateDeadline: number;
+}
+
+export const TASK_DELAY_LABELS: Record<TaskDelayLevel, string> = {
+  NONE: 'No schedule',
+  ON_TRACK: 'On track',
+  DUE_PASSED: 'Due passed',
+  DELAYED: 'Delayed',
+  DONE_ON_TIME: 'Done on time',
+  DONE_LATE: 'Done late',
+};
+
+function daysBetween(fromDateOnly: string, toDateOnly: string): number {
+  const from = dateOnlyToUtcDate(fromDateOnly).getTime();
+  const to = dateOnlyToUtcDate(toDateOnly).getTime();
+  return Math.round((to - from) / 86_400_000);
+}
+
+function lateDays(referenceDate: string | null, actualDate: string): number {
+  if (!referenceDate) return 0;
+  return Math.max(0, daysBetween(referenceDate, actualDate));
+}
+
+/**
+ * Derive task delay state from the schedule and lifecycle. Pure and
+ * deterministic: callers pass the reference "today" date (Asia/Jakarta).
+ */
+export function taskDelayInfo(input: {
+  readonly dueDate: string | null;
+  readonly deadline: string | null;
+  readonly status: TaskStatus;
+  readonly completedAt: string | Date | null;
+  readonly today: string;
+}): TaskDelayInfo {
+  const { dueDate, deadline, status, completedAt, today } = input;
+  const hasSchedule = dueDate !== null || deadline !== null;
+
+  if (status === 'DONE') {
+    if (!hasSchedule || !completedAt) {
+      return { level: 'NONE', daysLateDue: 0, daysLateDeadline: 0 };
+    }
+    const completedDate =
+      typeof completedAt === 'string'
+        ? completedAt.slice(0, 10)
+        : todayDateOnly(completedAt);
+    const daysLateDue = lateDays(dueDate, completedDate);
+    const daysLateDeadline = lateDays(deadline, completedDate);
+    const isLate = daysLateDue > 0 || daysLateDeadline > 0;
+    return {
+      level: isLate ? 'DONE_LATE' : 'DONE_ON_TIME',
+      daysLateDue,
+      daysLateDeadline,
+    };
+  }
+
+  if (!hasSchedule) {
+    return { level: 'NONE', daysLateDue: 0, daysLateDeadline: 0 };
+  }
+  const daysLateDue = lateDays(dueDate, today);
+  const daysLateDeadline = lateDays(deadline, today);
+  if (deadline && daysLateDeadline > 0) {
+    return { level: 'DELAYED', daysLateDue, daysLateDeadline };
+  }
+  if (dueDate && daysLateDue > 0) {
+    return {
+      level: deadline ? 'DUE_PASSED' : 'DELAYED',
+      daysLateDue,
+      daysLateDeadline,
+    };
+  }
+  return { level: 'ON_TRACK', daysLateDue: 0, daysLateDeadline: 0 };
 }

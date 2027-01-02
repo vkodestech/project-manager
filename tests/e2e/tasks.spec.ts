@@ -419,10 +419,9 @@ test.describe('Tasks & Board (F5, F6)', () => {
     await expect(newCard.locator('.task-due.overdue')).toContainText('Overdue');
     await expect(newCard).toContainText(member.name);
 
-    // Move column via the "Move to" select.
-    await newCard
-      .getByLabel('Move New UI Task to column')
-      .selectOption('DONE');
+    // Move column via the "Move to" menu.
+    await newCard.getByLabel('Move New UI Task to column').click();
+    await page.getByRole('option', { name: 'Done', exact: true }).click();
     const doneSection = page.locator('section[data-status="DONE"]');
     await expect(doneSection.locator('article', { hasText: 'New UI Task' })).toBeVisible();
     await expect(doneSection.locator('.column-count')).toContainText('1');
@@ -475,7 +474,8 @@ test.describe('Tasks & Board (F5, F6)', () => {
     expect(serverPatch.status).toBe(200);
 
     const staleCard = page.locator('article', { hasText: 'Task One' });
-    await staleCard.getByLabel('Move Task One to column').selectOption('DONE');
+    await staleCard.getByLabel('Move Task One to column').click();
+    await page.getByRole('option', { name: 'Done', exact: true }).click();
     const conflictAlert = page.locator('.form-alert.error[role="alert"]');
     await expect(conflictAlert).toContainText('Board refreshed with the latest data');
     await expect(page.locator('article', { hasText: staleTitle })).toBeVisible();

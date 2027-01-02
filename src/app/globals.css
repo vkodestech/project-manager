@@ -368,6 +368,54 @@ svg {
 }
 
 
+/* Brand logo — PROJECT MANAGER wordmark with chevron A's */
+.logo-wordmark {
+  display: inline-block;
+  color: var(--ink);
+  font-family: var(--f-logo);
+  font-size: 21px;
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.logo-wordmark-stacked {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.06em;
+}
+.logo-wordmark-inline {
+  font-size: clamp(18px, 5.2vw, 24px);
+}
+.logo-line {
+  display: block;
+}
+.logo-a {
+  display: inline-block;
+  width: auto;
+  height: 0.72em;
+  margin-inline: 0.015em;
+  fill: currentColor;
+  vertical-align: baseline;
+}
+.logo-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--act);
+  color: #fff;
+}
+.logo-mark svg {
+  display: block;
+  width: auto;
+  height: 19px;
+  fill: currentColor;
+}
+
 /* Authentication forms */
 .auth-wrap {
   display: grid;
@@ -395,28 +443,8 @@ svg {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 9px;
   min-height: 44px;
-  font-family: var(--f-logo);
-  font-size: var(--title);
-  font-weight: 700;
-  font-stretch: 112%;
-  letter-spacing: 0.03em;
-}
-
-.auth-brand-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  background: var(--act);
-  color: #fff;
-  font-family: var(--f-body);
-  font-size: var(--tiny);
-  font-weight: 700;
-  font-stretch: normal;
-  letter-spacing: normal;
+  color: var(--ink);
 }
 
 .form {

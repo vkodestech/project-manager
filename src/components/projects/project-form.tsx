@@ -12,11 +12,17 @@ import { Dialog } from '@/components/shell/dialog';
 import { Icon } from '@/components/shell/icons';
 import { useAnnounce } from '@/components/shell/providers';
 
+export interface ProjectDivisionOption {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface ProjectFormTarget {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
   readonly status: ProjectStatus;
+  readonly divisionId: string | null;
 }
 
 export interface SavedProject {
@@ -29,6 +35,7 @@ interface Props {
   readonly open: boolean;
   readonly mode: 'create' | 'edit';
   readonly project?: ProjectFormTarget | null;
+  readonly divisions: readonly ProjectDivisionOption[];
   readonly close: () => void;
   readonly onSaved?: (project: SavedProject) => void;
 }
@@ -46,7 +53,7 @@ export function ProjectForm(props: Props) {
   );
 }
 
-function ProjectFormDialog({ open, mode, project, close, onSaved }: Props) {
+function ProjectFormDialog({ open, mode, project, divisions, close, onSaved }: Props) {
   const router = useRouter();
   const announce = useAnnounce();
   const [name, setName] = useState(mode === 'edit' && project ? project.name : '');
@@ -55,6 +62,9 @@ function ProjectFormDialog({ open, mode, project, close, onSaved }: Props) {
   );
   const [status, setStatus] = useState<ProjectStatus>(
     mode === 'edit' && project ? project.status : 'ACTIVE',
+  );
+  const [divisionId, setDivisionId] = useState(
+    mode === 'edit' && project ? project.divisionId ?? '' : '',
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -95,6 +105,7 @@ function ProjectFormDialog({ open, mode, project, close, onSaved }: Props) {
       name: name,
       description: description.trim().length === 0 ? null : description,
       status,
+      divisionId: divisionId.length > 0 ? divisionId : null,
     };
 
     const result =
@@ -196,30 +207,58 @@ function ProjectFormDialog({ open, mode, project, close, onSaved }: Props) {
             </p>
           ) : null}
         </div>
-        <div className="form-field">
-          <label className="form-label" htmlFor="project-status">
-            Project status
-          </label>
-          <select
-            id="project-status"
-            className="form-input"
-            value={status}
-            aria-invalid={fieldErrors.status ? true : undefined}
-            aria-describedby={fieldErrors.status ? 'project-status-error' : undefined}
-            onChange={(event) => setStatus(event.target.value as ProjectStatus)}
-            disabled={pending}
-          >
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {PROJECT_STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
-          {fieldErrors.status ? (
-            <p className="form-error" id="project-status-error" role="alert">
-              {fieldErrors.status}
-            </p>
-          ) : null}
+        <div className="form-grid-2">
+          <div className="form-field">
+            <label className="form-label" htmlFor="project-status">
+              Project status
+            </label>
+            <select
+              id="project-status"
+              className="form-input"
+              value={status}
+              aria-invalid={fieldErrors.status ? true : undefined}
+              aria-describedby={fieldErrors.status ? 'project-status-error' : undefined}
+              onChange={(event) => setStatus(event.target.value as ProjectStatus)}
+              disabled={pending}
+            >
+              {PROJECT_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {PROJECT_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.status ? (
+              <p className="form-error" id="project-status-error" role="alert">
+                {fieldErrors.status}
+              </p>
+            ) : null}
+          </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="project-division">
+              Division <span className="form-hint">(optional)</span>
+            </label>
+            <select
+              id="project-division"
+              className="form-input"
+              value={divisionId}
+              aria-invalid={fieldErrors.divisionId ? true : undefined}
+              aria-describedby={fieldErrors.divisionId ? 'project-division-error' : undefined}
+              onChange={(event) => setDivisionId(event.target.value)}
+              disabled={pending}
+            >
+              <option value="">Unassigned</option>
+              {divisions.map((division) => (
+                <option key={division.id} value={division.id}>
+                  {division.name}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.divisionId ? (
+              <p className="form-error" id="project-division-error" role="alert">
+                {fieldErrors.divisionId}
+              </p>
+            ) : null}
+          </div>
         </div>
       </form>
     </Dialog>

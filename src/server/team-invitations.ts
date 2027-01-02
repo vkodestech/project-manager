@@ -19,6 +19,8 @@ const INVITATION_SELECT = {
   id: true,
   email: true,
   role: true,
+  divisionId: true,
+  division: { select: { id: true, name: true } },
   expiresAt: true,
   acceptedAt: true,
   revokedAt: true,
@@ -31,6 +33,8 @@ export interface InvitationSummary {
   readonly id: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
+  readonly division: { readonly id: string; readonly name: string } | null;
   readonly status: InvitationStatus;
   readonly expiresAt: string;
   readonly createdAt: string;
@@ -39,6 +43,7 @@ export interface InvitationSummary {
 export interface InvitationPreview {
   readonly teamName: string;
   readonly role: TeamRole;
+  readonly divisionName: string | null;
   readonly status: InvitationStatus;
   readonly expiresAt: string;
   readonly emailMatch: boolean;
@@ -49,6 +54,8 @@ function mapInvitation(row: InvitationRow, now: Date): InvitationSummary {
     id: row.id,
     email: row.email,
     role: row.role,
+    divisionId: row.divisionId,
+    division: row.division,
     status: invitationStatus(row, now),
     expiresAt: row.expiresAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
@@ -74,6 +81,7 @@ const MESSAGES = {
   INVITATION_EXISTS:
     'An active invitation for this email already exists. Use Resend or Revoke.',
   TEAM_NOT_FOUND: 'Team not found.',
+  DIVISION_NOT_FOUND: 'The selected division does not exist in this team.',
   INVITATION_NOT_FOUND: 'Invitation not found or the link is invalid.',
   INVITATION_ACCEPTED: 'This invitation has already been accepted and can no longer be changed.',
   INVITATION_REVOKED: 'This invitation has been revoked.',
@@ -132,7 +140,11 @@ export type InviteTeamMemberResult =
     }
   | {
       readonly ok: false;
-      readonly code: 'ALREADY_MEMBER' | 'INVITATION_EXISTS' | 'TEAM_NOT_FOUND';
+      readonly code:
+        | 'ALREADY_MEMBER'
+        | 'INVITATION_EXISTS'
+        | 'TEAM_NOT_FOUND'
+        | 'DIVISION_NOT_FOUND';
       readonly message: string;
     };
 
@@ -145,6 +157,7 @@ export async function inviteTeamMember(params: {
   readonly teamId: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId?: string | null;
   readonly invitedById: string;
   readonly inviterName: string;
   readonly requestId?: string;
@@ -162,7 +175,11 @@ export async function inviteTeamMember(params: {
       }
     | {
         readonly ok: false;
-        readonly code: 'ALREADY_MEMBER' | 'INVITATION_EXISTS' | 'TEAM_NOT_FOUND';
+        readonly code:
+          | 'ALREADY_MEMBER'
+          | 'INVITATION_EXISTS'
+          | 'TEAM_NOT_FOUND'
+          | 'DIVISION_NOT_FOUND';
         readonly message: string;
       };
 
@@ -176,6 +193,20 @@ export async function inviteTeamMember(params: {
       });
       if (!team) {
         return { ok: false, code: 'TEAM_NOT_FOUND', message: MESSAGES.TEAM_NOT_FOUND };
+      }
+
+      if (params.divisionId) {
+        const division = await tx.division.findFirst({
+          where: { id: params.divisionId, teamId: params.teamId },
+          select: { id: true },
+        });
+        if (!division) {
+          return {
+            ok: false,
+            code: 'DIVISION_NOT_FOUND',
+            message: MESSAGES.DIVISION_NOT_FOUND,
+          };
+        }
       }
 
       const existingMember = await tx.teamMembership.findFirst({
@@ -213,6 +244,7 @@ export async function inviteTeamMember(params: {
         teamId: params.teamId,
         email,
         role: params.role,
+        divisionId: params.divisionId ?? null,
         tokenHash,
         invitedById: params.invitedById,
         now,
@@ -327,7 +359,14 @@ export async function resendTeamInvitation(params: {
       await lockTeam(tx, params.teamId);
       const old = await tx.teamInvitation.findFirst({
         where: { id: params.invitationId, teamId: params.teamId },
-        select: { id: true, email: true, role: true, acceptedAt: true, revokedAt: true },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          divisionId: true,
+          acceptedAt: true,
+          revokedAt: true,
+        },
       });
       if (!old) {
         return { ok: false, code: 'NOT_FOUND', message: MESSAGES.INVITATION_NOT_FOUND };
@@ -363,6 +402,7 @@ export async function resendTeamInvitation(params: {
         teamId: params.teamId,
         email: old.email,
         role: old.role,
+        divisionId: old.divisionId,
         tokenHash,
         invitedById: params.invitedById,
         now,
@@ -427,6 +467,7 @@ export async function getInvitationPreview(
       acceptedAt: true,
       revokedAt: true,
       team: { select: { name: true } },
+      division: { select: { name: true } },
     },
   });
   if (!invitation) {
@@ -438,6 +479,7 @@ export async function getInvitationPreview(
     invitation: {
       teamName: invitation.team.name,
       role: invitation.role,
+      divisionName: invitation.division?.name ?? null,
       status: invitationStatus(invitation, now),
       expiresAt: invitation.expiresAt.toISOString(),
       emailMatch: invitation.email === user.email.trim().toLowerCase(),
@@ -490,6 +532,7 @@ export async function acceptTeamInvitation(
         teamId: true,
         email: true,
         role: true,
+        divisionId: true,
         expiresAt: true,
         acceptedAt: true,
         revokedAt: true,
@@ -520,7 +563,12 @@ export async function acceptTeamInvitation(
     });
     if (!existing) {
       await tx.teamMembership.create({
-        data: { teamId: invitation.teamId, userId: user.id, role: invitation.role },
+        data: {
+          teamId: invitation.teamId,
+          userId: user.id,
+          role: invitation.role,
+          divisionId: invitation.divisionId,
+        },
       });
     }
 

@@ -19,6 +19,7 @@ const ROLE_LABELS: Record<Role, string> = {
 interface InvitationPreview {
   readonly teamName: string;
   readonly role: Role;
+  readonly divisionName: string | null;
   readonly status: Status;
   readonly expiresAt: string;
   readonly emailMatch: boolean;
@@ -314,7 +315,8 @@ export function AcceptInvitation({ currentEmail }: Props) {
           <h1>Team invitation</h1>
           <p className="form-sub">
             You have been invited to join the {invitation.teamName} team as{' '}
-            {ROLE_LABELS[invitation.role]}.
+            {ROLE_LABELS[invitation.role]}
+            {invitation.divisionName ? ` in the ${invitation.divisionName} division` : ''}.
           </p>
         </header>
         <p className="form-alert error" role="alert">
@@ -355,7 +357,8 @@ export function AcceptInvitation({ currentEmail }: Props) {
           <p className="eyebrow">Team</p>
           <h2 className="invitation-team">{invitation.teamName}</h2>
           <p className="note">
-            Role: {ROLE_LABELS[invitation.role]} · Valid until{' '}
+            Role: {ROLE_LABELS[invitation.role]}
+            {invitation.divisionName ? ` · Division: ${invitation.divisionName}` : ''} · Valid until{' '}
             {formatDate(invitation.expiresAt)}
           </p>
         </div>

@@ -1,4 +1,8 @@
-import { validateTaskUpdate } from '@/domain/tasks';
+import {
+  utcDateToDateOnly,
+  validateTaskSchedule,
+  validateTaskUpdate,
+} from '@/domain/tasks';
 import { requireApiTeam } from '@/server/api-auth';
 import { isSameOriginRequest, jsonError, jsonOk, rejectCsrf, withApi } from '@/server/http';
 import { readTaskBody, taskFileError } from '@/server/task-body';
@@ -34,6 +38,19 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     if (!parsed.ok) {
       return jsonError(422, 'VALIDATION_ERROR', 'Check your task data again.', {
         fields: parsed.fields,
+      });
+    }
+
+    const existingDueDate = access.task.dueDate ? utcDateToDateOnly(access.task.dueDate) : null;
+    const existingDeadline = access.task.deadline ? utcDateToDateOnly(access.task.deadline) : null;
+    const mergedDueDate =
+      parsed.value.dueDate !== undefined ? parsed.value.dueDate : existingDueDate;
+    const mergedDeadline =
+      parsed.value.deadline !== undefined ? parsed.value.deadline : existingDeadline;
+    const scheduleError = validateTaskSchedule(mergedDueDate, mergedDeadline);
+    if (scheduleError) {
+      return jsonError(422, 'VALIDATION_ERROR', 'Check your task data again.', {
+        fields: scheduleError,
       });
     }
 

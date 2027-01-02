@@ -12,13 +12,13 @@ import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   formatDateOnly,
-  isTaskOverdue,
-  todayDateOnly,
+  type TaskDelayInfo,
   type TaskPriority,
   type TaskStatus,
 } from '@/domain/tasks';
 import { Dialog } from '@/components/shell/dialog';
 import { Icon } from '@/components/shell/icons';
+import { SelectMenu, type SelectMenuOption } from '@/components/shell/select-menu';
 import { cn, initials } from '@/components/shell/format';
 import { useAnnounce } from '@/components/shell/providers';
 
@@ -30,6 +30,9 @@ export interface BoardTaskView {
   readonly priority: TaskPriority;
   readonly assignee: { readonly id: string; readonly name: string } | null;
   readonly dueDate: string | null;
+  readonly deadline: string | null;
+  readonly completedAt: string | null;
+  readonly delay: TaskDelayInfo;
   readonly position: number;
   readonly version: number;
   readonly fileCount: number;
@@ -61,6 +64,10 @@ const PRIORITY_CLASSES: Record<TaskPriority, string> = {
 };
 
 const COLUMN_ORDER: readonly TaskStatus[] = TASK_STATUSES;
+const MOVE_OPTIONS: readonly SelectMenuOption[] = COLUMN_ORDER.map((status) => ({
+  value: status,
+  label: TASK_STATUS_LABELS[status],
+}));
 
 type Focus = { readonly id: string; readonly action: string };
 
@@ -74,16 +81,13 @@ interface FormValues {
   readonly priority: TaskPriority;
   readonly assigneeId: string;
   readonly dueDate: string;
+  readonly deadline: string;
 }
 
 function toneFrom(id: string): number {
   let count = 0;
   for (let i = 0; i < id.length; i += 1) count = (count + id.charCodeAt(i)) % 6;
   return count;
-}
-
-function today(): string {
-  return todayDateOnly(new Date());
 }
 
 export function BoardClient({ project, initialTasks, members, readOnly }: Props) {
@@ -101,6 +105,7 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
     priority: 'MEDIUM',
     assigneeId: '',
     dueDate: '',
+    deadline: '',
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -108,7 +113,6 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
   const [saving, setSaving] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
-  const [todayDate] = useState(() => today());
 
   useEffect(() => {
     if (!focus) return;
@@ -217,6 +221,7 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
       priority: 'MEDIUM',
       assigneeId: '',
       dueDate: '',
+      deadline: '',
     });
     setForm({ mode: 'create', status });
     requestAnimationFrame(() => titleRef.current?.focus());
@@ -232,6 +237,7 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
       priority: task.priority,
       assigneeId: task.assignee?.id ?? '',
       dueDate: task.dueDate ?? '',
+      deadline: task.deadline ?? '',
     });
     setForm({ mode: 'edit', task });
     requestAnimationFrame(() => titleRef.current?.focus());
@@ -253,6 +259,7 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
       priority: value.priority,
       assigneeId: value.assigneeId.length > 0 ? value.assigneeId : null,
       dueDate: value.dueDate.length > 0 ? value.dueDate : null,
+      deadline: value.deadline.length > 0 ? value.deadline : null,
     };
 
     const multipart = new FormData();
@@ -470,8 +477,11 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
                 <ol className="column-list" aria-label={`Tasks: ${TASK_STATUS_LABELS[status]}`}>
                   {content.map((task, index) => {
                     const busyCard = busy.has(task.id);
-                    const date = formatDateOnly(task.dueDate);
-                    const overdue = isTaskOverdue(task.dueDate, todayDate, task.status);
+                    const dueDate = formatDateOnly(task.dueDate);
+                    const deadlineDate = formatDateOnly(task.deadline);
+                    const delay = task.delay;
+                    const overdue = delay.level === 'DUE_PASSED' || delay.level === 'DELAYED';
+                    const delayDays = Math.max(delay.daysLateDeadline, delay.daysLateDue);
                     return (
                       <li key={task.id}>
                         <article
@@ -512,13 +522,52 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
                             ) : (
                               <span className="task-assignee">Unassigned</span>
                             )}
-                            {date ? (
-                              <span className={cn('task-due', overdue && 'overdue')}>
+                            {dueDate ? (
+                              <span
+                                className={cn('task-due', overdue && 'overdue')}
+                                suppressHydrationWarning
+                              >
                                 <Icon name="clock" size={13} />
-                                <span>
-                                  {overdue ? 'Overdue · ' : 'Due '}
-                                  {date}
+                                <span suppressHydrationWarning>
+                                  {delay.level === 'DUE_PASSED'
+                                    ? 'Due passed · '
+                                    : overdue
+                                      ? 'Overdue · '
+                                      : 'Due '}
+                                  {dueDate}
                                 </span>
+                              </span>
+                            ) : null}
+                            {deadlineDate ? (
+                              <span
+                                className={cn(
+                                  'task-due',
+                                  delay.level === 'DELAYED' && delay.daysLateDeadline > 0 && 'overdue',
+                                )}
+                                suppressHydrationWarning
+                              >
+                                <Icon name="flag" size={13} />
+                                <span suppressHydrationWarning>
+                                  {delay.level === 'DELAYED' && delay.daysLateDeadline > 0
+                                    ? 'Past deadline · '
+                                    : 'Deadline '}
+                                  {deadlineDate}
+                                </span>
+                              </span>
+                            ) : null}
+                            {delay.level === 'DUE_PASSED' ? (
+                              <span className="badge warning" suppressHydrationWarning>
+                                Due passed · {delay.daysLateDue}d
+                              </span>
+                            ) : null}
+                            {delay.level === 'DELAYED' ? (
+                              <span className="badge danger" suppressHydrationWarning>
+                                Delayed · {delayDays}d
+                              </span>
+                            ) : null}
+                            {delay.level === 'DONE_LATE' ? (
+                              <span className="badge warning" suppressHydrationWarning>
+                                Done late · {delayDays}d
                               </span>
                             ) : null}
                             {task.fileCount > 0 && (
@@ -593,22 +642,17 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
                               </button>
                               <div className="task-move">
                                 <label htmlFor={`task-${task.id}-move`}>Move to</label>
-                                <select
+                                <SelectMenu
                                   id={`task-${task.id}-move`}
                                   value={task.status}
                                   disabled={busyCard}
-                                  aria-label={`Move ${task.title} to column`}
-                                  onChange={(event) => {
-                                    const destination = event.target.value as TaskStatus;
-                                    void move(task, destination, 99_999, 'move');
+                                  ariaLabel={`Move ${task.title} to column, current ${TASK_STATUS_LABELS[task.status]}`}
+                                  options={MOVE_OPTIONS}
+                                  onChange={(destination) => {
+                                    if (!COLUMN_ORDER.includes(destination as TaskStatus)) return;
+                                    void move(task, destination as TaskStatus, 99_999, 'move');
                                   }}
-                                >
-                                  {COLUMN_ORDER.map((s) => (
-                                    <option key={s} value={s}>
-                                      {TASK_STATUS_LABELS[s]}
-                                    </option>
-                                  ))}
-                                </select>
+                                />
                               </div>
                             </div>
                           ) : null}
@@ -777,6 +821,29 @@ export function BoardClient({ project, initialTasks, members, readOnly }: Props)
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="form-field">
+            <label className="form-label" htmlFor="task-deadline">
+              Deadline <span className="form-hint">(optional, must be on or after due date)</span>
+            </label>
+            <input
+              id="task-deadline"
+              name="deadline"
+              className="form-input"
+              type="date"
+              value={value.deadline}
+              min={value.dueDate || undefined}
+              onChange={(e) => setValue({ ...value, deadline: e.target.value })}
+              aria-invalid={fieldErrors.deadline ? true : undefined}
+              aria-describedby={fieldErrors.deadline ? 'task-deadline-error' : undefined}
+              disabled={saving}
+            />
+            {fieldErrors.deadline ? (
+              <p className="form-error" id="task-deadline-error" role="alert">
+                {fieldErrors.deadline}
+              </p>
+            ) : null}
           </div>
 
           <div className="form-field">

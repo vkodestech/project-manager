@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { CreateInitialTeam } from '@/components/projects/create-initial-team';
 import { ProjectList } from '@/components/projects/projects-client';
 import { SelectActiveTeam } from '@/components/shell/select-active-team';
+import { listDivisionOptions } from '@/server/divisions';
 import { listProjects } from '@/server/projects';
 import { requireUser } from '@/server/auth';
 import { getWorkspaceContext } from '@/server/workspace';
@@ -17,6 +18,7 @@ interface Props {
   readonly searchParams: Promise<{
     readonly archived?: string;
     readonly status?: string;
+    readonly divisionId?: string;
   }>;
 }
 
@@ -63,9 +65,15 @@ export default async function ProjectsPage({ searchParams }: Props) {
   // The archive filter is for ADMIN only; a MEMBER who appends ?archived=1 still sees the active list.
   const archived = params.archived === '1' && role === 'ADMIN';
   const status = params.status && isProjectStatus(params.status) ? params.status : undefined;
+  const divisions = await listDivisionOptions(context.activeTeam.teamId);
+  const divisionId =
+    params.divisionId && divisions.some((division) => division.id === params.divisionId)
+      ? params.divisionId
+      : undefined;
   const projects = await listProjects(context.activeTeam.teamId, {
     archived: archived,
     ...(status ? { status } : {}),
+    ...(divisionId ? { divisionId } : {}),
   });
 
   return (
@@ -76,6 +84,8 @@ export default async function ProjectsPage({ searchParams }: Props) {
         archived={archived}
         teamName={context.activeTeam.teamName}
         statusFilter={status ?? ''}
+        divisionFilter={divisionId ?? ''}
+        divisions={divisions}
       />
     </div>
   );

@@ -79,21 +79,45 @@ model Team {
   memberships TeamMembership[]
   invitations TeamInvitation[]
   projects    Project[]
+  divisions   Division[]
+}
+
+// Divisions are an organisational grouping inside one team/workspace. They do
+// not restrict visibility: every team member can still see the team's projects.
+// Names are unique per team case-insensitively via the functional index
+// "Division_team_name_lower_key" added in the migration.
+model Division {
+  id          String   @id @default(cuid())
+  teamId      String
+  name        String   @db.VarChar(80)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  members     TeamMembership[]
+  invitations TeamInvitation[]
+  projects    Project[]
+
+  @@index([teamId])
 }
 
 // One row per (team, user). The composite primary key also guarantees
 // unique(teamId, userId). The userId index serves a user's team list.
 model TeamMembership {
-  teamId    String
-  userId    String
-  role      TeamRole @default(MEMBER)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  teamId     String
+  userId     String
+  role       TeamRole @default(MEMBER)
+  divisionId String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
 
-  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team     Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  division Division? @relation(fields: [divisionId], references: [id], onDelete: SetNull)
 
   @@id([teamId, userId])
   @@index([userId])
+  @@index([teamId, divisionId])
 }
 
 // tokenHash = SHA-256 hex of a random token (64 characters). The plaintext token is
@@ -108,6 +132,7 @@ model TeamInvitation {
   teamId      String
   email       String    @db.VarChar(320)
   role        TeamRole  @default(MEMBER)
+  divisionId  String?
   tokenHash   String    @unique @db.VarChar(64)
   invitedById String
   expiresAt   DateTime  @db.Timestamptz(3)
@@ -115,11 +140,13 @@ model TeamInvitation {
   revokedAt   DateTime? @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
 
-  team      Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  invitedBy User @relation("TeamInvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("TeamInvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+  division  Division? @relation(fields: [divisionId], references: [id], onDelete: SetNull)
 
   @@index([teamId, email])
   @@index([email])
+  @@index([divisionId])
 }
 
 // Project names are unique per team (including archived projects) so there
@@ -127,6 +154,7 @@ model TeamInvitation {
 model Project {
   id          String        @id @default(cuid())
   teamId      String
+  divisionId  String?
   name        String        @db.VarChar(160)
   description String?       @db.Text
   status      ProjectStatus @default(ACTIVE)
@@ -135,8 +163,9 @@ model Project {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime      @updatedAt @db.Timestamptz(3)
 
-  team      Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdBy User   @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  division  Division? @relation(fields: [divisionId], references: [id], onDelete: SetNull)
+  createdBy User      @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   tasks     Task[]
   files     ProjectFile[]
 
@@ -144,6 +173,7 @@ model Project {
   @@index([teamId])
   @@index([teamId, archivedAt])
   @@index([teamId, status])
+  @@index([teamId, divisionId])
 }
 
 // Project files (images) — many files per project. Stored in the database as
@@ -183,6 +213,8 @@ model Task {
   priority    TaskPriority @default(MEDIUM)
   assigneeId  String?
   dueDate     DateTime?    @db.Date
+  deadline    DateTime?    @db.Date
+  completedAt DateTime?    @db.Timestamptz(3)
   position    Int
   // Incremented on every task change; used for Board concurrency control (409).
   version     Int          @default(0)
@@ -199,6 +231,7 @@ model Task {
 
   @@index([projectId, status, position])
   @@index([assigneeId])
+  @@index([projectId, deadline])
 }
 
 model TaskFile {

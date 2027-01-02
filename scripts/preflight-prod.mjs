@@ -26,16 +26,23 @@ function isPlaceholder(value) {
   const lower = value.toLowerCase();
   return (
     lower.includes('ganti-dengan') ||
+    lower.includes('replace-with') ||
+    lower.includes('random-string') ||
     lower.includes('changeme') ||
     lower.includes('placeholder') ||
     lower.includes('example') ||
     lower.includes('ci-only') ||
-    lower.includes('build-time')
+    lower.includes('build-time') ||
+    lower.includes('min-32')
   );
 }
 
-const nodeMajor = Number(process.versions.node.split('.')[0]);
-if (Number.isNaN(nodeMajor) || nodeMajor < 20) {
+const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+if (
+  !Number.isInteger(nodeMajor) ||
+  nodeMajor < 20 ||
+  (nodeMajor === 20 && (!Number.isInteger(nodeMinor) || nodeMinor < 19))
+) {
   fail(`Node.js >= 20.19 is required (detected ${process.versions.node}).`);
 }
 
@@ -57,7 +64,8 @@ if (!databaseUrl) {
     if (
       password &&
       env('PREFLIGHT_ALLOW_INSECURE_DB') !== '1' &&
-      ['project_manager', 'postgres', 'password', 'changeme'].includes(password.toLowerCase())
+      (isPlaceholder(password) ||
+        ['project_manager', 'postgres', 'password', 'changeme'].includes(password.toLowerCase()))
     ) {
       fail('Database password still uses a default/example value; change POSTGRES_PASSWORD.');
     }
@@ -117,7 +125,7 @@ if (env('PREFLIGHT_SKIP_SMTP') !== '1') {
   const mailFrom = env('MAIL_FROM');
   if (!mailFrom) {
     fail('MAIL_FROM is required (e.g. "Project Manager <no-reply@yourdomain.id>").');
-  } else if (!mailFrom.includes('@') || /@(localhost|example\.(com|org|net))>?$/i.test(mailFrom)) {
+  } else if (!mailFrom.includes('@') || /@(?:[^@\s>]*\.)?(?:localhost|example\.(?:com|org|net))>?$/i.test(mailFrom)) {
     fail('MAIL_FROM must be a valid sender address (not localhost/example).');
   }
 }

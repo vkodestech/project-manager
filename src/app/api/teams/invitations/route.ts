@@ -42,6 +42,7 @@ export async function POST(request: Request): Promise<Response> {
       teamId: auth.teamId,
       email: parsed.value.email,
       role: parsed.value.role,
+      divisionId: parsed.value.divisionId,
       invitedById: auth.user.id,
       inviterName: auth.user.name,
       requestId,
@@ -55,6 +56,11 @@ export async function POST(request: Request): Promise<Response> {
       if (result.code === 'INVITATION_EXISTS') {
         return jsonError(409, 'INVITATION_EXISTS', result.message, {
           fields: { email: result.message },
+        });
+      }
+      if (result.code === 'DIVISION_NOT_FOUND') {
+        return jsonError(422, 'VALIDATION_ERROR', result.message, {
+          fields: { divisionId: result.message },
         });
       }
       return jsonError(404, 'TEAM_NOT_FOUND', result.message);

@@ -18,6 +18,7 @@
 
 import type { TeamMembership } from './authz';
 import { assertCanInviteMember } from './authz';
+import { readOptionalDivisionId } from './divisions';
 import { isTokenHashFormat } from './tokens';
 import type { TeamRole } from './teams';
 
@@ -107,6 +108,7 @@ export interface InvitationDraft {
   readonly teamId: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
   readonly tokenHash: string;
   readonly invitedById: string;
   readonly expiresAt: Date;
@@ -116,6 +118,7 @@ export interface PrepareInvitationInput {
   readonly teamId: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId?: string | null;
   readonly tokenHash: string;
   readonly invitedById: string;
   readonly now: Date;
@@ -133,6 +136,7 @@ export function prepareInvitation(input: PrepareInvitationInput): InvitationDraf
     teamId: input.teamId,
     email: normalizeEmail(input.email),
     role: input.role,
+    divisionId: input.divisionId ?? null,
     tokenHash: input.tokenHash,
     invitedById: input.invitedById,
     expiresAt: createInvitationExpiry(input.now),
@@ -157,6 +161,7 @@ export function isValidInvitationTokenFormat(value: string): boolean {
 export interface InvitationCreateInput {
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
 }
 
 export type InvitationCreateValidation =
@@ -185,10 +190,12 @@ export function validateInvitationCreate(body: Record<string, unknown>): Invitat
     fields.role = 'Role must be Admin or Member.';
   }
 
+  const divisionId = readOptionalDivisionId(body, fields) ?? null;
+
   if (Object.keys(fields).length > 0 || role === null) {
     return { ok: false, fields };
   }
-  return { ok: true, value: { email, role } };
+  return { ok: true, value: { email, role, divisionId } };
 }
 
 /** Read the token from the body; invalid format is treated the same as token not found. */

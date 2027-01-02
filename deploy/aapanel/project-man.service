@@ -1,0 +1,31 @@
+# /etc/systemd/system/project-man.service
+# Salin lalu sesuaikan PATH (lihat `command -v node`) dan path aplikasi.
+[Unit]
+Description=Project Manager (Next.js standalone)
+Documentation=file:///www/wwwroot/project-man/docs/AAPANEL-DEPLOYMENT.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/project-man/.next/standalone
+EnvironmentFile=/etc/project-man/app.env
+# Ganti dengan direktori bin Node 22 yang dipakai (aaPanel Node manager
+# contohnya /www/server/nodejs/v22.14.0/bin, atau /usr/bin untuk NodeSource).
+Environment=PATH=/www/server/nodejs/v22.14.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStartPre=/usr/bin/env node /www/wwwroot/project-man/scripts/preflight-prod.mjs
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

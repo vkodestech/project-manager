@@ -7,7 +7,8 @@ import { postJson } from '@/lib/http-client';
 import { Dialog } from './dialog';
 import { cn, initials } from './format';
 import { Icon } from './icons';
-import { MAIN_DOCK, MAIN_NAV, activeAt } from './nav';
+import { BrandLogo, LogoMark } from './logo';
+import { MAIN_DOCK, MAIN_NAV, activeAt } from './navigation';
 import { NotificationPanel } from './notification-panel';
 import { ROLE_LABELS, type TeamSummary } from './team-picker';
 import { AnnounceProvider, SideProvider, ThemeProvider, useAnnounce, useTheme, type Side, type Theme } from './providers';
@@ -34,6 +35,7 @@ const SEARCH_PAGES: readonly SearchItem[] = [
   { id: 'page-projects', title: 'Projects', sub: 'Page · manage team projects', href: '/projects', group: 'Pages', icon: 'project' },
   { id: 'page-board', title: 'Board', sub: 'Page · 4-column task board', href: '/board', group: 'Pages', icon: 'board' },
   { id: 'page-members', title: 'Members', sub: 'Page · team members', href: '/members', group: 'Pages', icon: 'users' },
+  { id: 'page-divisions', title: 'Divisions', sub: 'Page · team divisions', href: '/divisions', group: 'Pages', icon: 'division' },
   { id: 'page-workspace', title: 'Workspace settings', sub: 'Page · manage workspace', href: '/workspace', group: 'Pages', icon: 'settings' },
   { id: 'page-profile', title: 'Profile', sub: 'Page · account settings', href: '/profile', group: 'Pages', icon: 'edit' },
 ];
@@ -206,13 +208,8 @@ function ShellInner({ user, teams, activeTeamId, projects, children }: Omit<Prop
             </button>
 
             <Link href="/projects" className="topbar-logo">
-              <span className="logo-mark" aria-hidden="true">
-                PM
-              </span>
-              <span className="logo-text">
-                <span className="logo-word">Project</span>
-                <span className="logo-sub">Manager</span>
-              </span>
+              <LogoMark />
+              <BrandLogo variant="stacked" />
               <span className="sr-only">— Go to Projects</span>
             </Link>
 

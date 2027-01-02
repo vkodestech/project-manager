@@ -10,6 +10,8 @@
  *   integer; when total is 0, the displayed text is "No tasks yet".
  */
 
+import { readOptionalDivisionId } from './divisions';
+
 export const PROJECT_NAME_MAX = 160;
 export const PROJECT_DESCRIPTION_MAX = 4000;
 
@@ -39,6 +41,7 @@ export interface ProjectInput {
   readonly name: string;
   readonly description: string | null;
   readonly status: ProjectStatus;
+  readonly divisionId: string | null;
 }
 
 export interface ProjectProgress {
@@ -95,15 +98,24 @@ export function validateProjectCreate(body: Record<string, unknown>): Validation
   const description = validateDescription(body.description, fields);
   const rawStatus = body.status === undefined ? 'ACTIVE' : body.status;
   validateStatus(rawStatus, fields);
+  const divisionId = readOptionalDivisionId(body, fields) ?? null;
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { name, description, status: rawStatus as ProjectStatus } };
+  return {
+    ok: true,
+    value: { name, description, status: rawStatus as ProjectStatus, divisionId },
+  };
 }
 
 export function validateProjectUpdate(
   body: Record<string, unknown>,
 ): ValidationResult<Partial<ProjectInput>> {
   const fields: Record<string, string> = {};
-  const value: { name?: string; description?: string | null; status?: ProjectStatus } = {};
+  const value: {
+    name?: string;
+    description?: string | null;
+    status?: ProjectStatus;
+    divisionId?: string | null;
+  } = {};
 
   if (hasField(body, 'name')) value.name = validateName(body.name, fields);
   if (hasField(body, 'description')) value.description = validateDescription(body.description, fields);
@@ -111,12 +123,17 @@ export function validateProjectUpdate(
     validateStatus(body.status, fields);
     if (isProjectStatus(body.status)) value.status = body.status;
   }
+  if (hasField(body, 'divisionId')) {
+    const divisionId = readOptionalDivisionId(body, fields);
+    if (!fields.divisionId) value.divisionId = divisionId ?? null;
+  }
 
   if (
     Object.keys(fields).length === 0 &&
     value.name === undefined &&
     value.description === undefined &&
-    value.status === undefined
+    value.status === undefined &&
+    value.divisionId === undefined
   ) {
     fields._form = 'No changes were sent.';
   }

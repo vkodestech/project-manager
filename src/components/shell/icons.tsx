@@ -4,6 +4,7 @@ export type IconName =
   | 'project'
   | 'board'
   | 'users'
+  | 'division'
   | 'menu'
   | 'x'
   | 'search'
@@ -16,6 +17,7 @@ export type IconName =
   | 'check'
   | 'checkCircle'
   | 'clock'
+  | 'flag'
   | 'alert'
   | 'info'
   | 'edit'
@@ -58,6 +60,13 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <circle cx="9" cy="7" r="3.5" />
       <path d="M22 20v-1.5a4 4 0 0 0-3-3.87" />
       <path d="M16 3.13a3.5 3.5 0 0 1 0 6.74" />
+    </>
+  ),
+  division: (
+    <>
+      <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+      <path d="m3 12 9 4.5 9-4.5" />
+      <path d="m3 16.5 9 4.5 9-4.5" />
     </>
   ),
   menu: (
@@ -111,6 +120,12 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5.2l3.2 1.9" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 5h12l-2 3.5L17 12H5" />
     </>
   ),
   alert: (

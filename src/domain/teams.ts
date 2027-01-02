@@ -19,6 +19,8 @@ import {
   validateName,
   validatePassword,
 } from './auth';
+import { readOptionalDivisionId } from './divisions';
+import type { ValidationResult } from './projects';
 
 export type TeamRole = 'ADMIN' | 'MEMBER';
 
@@ -190,6 +192,7 @@ export interface TeamMemberCreateInput {
   readonly email: string;
   readonly password: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
 }
 
 export type TeamMemberCreateValidation =
@@ -234,8 +237,38 @@ export function validateTeamMemberCreate(
     fields.role = 'Role must be Admin or Member.';
   }
 
+  const divisionId = readOptionalDivisionId(body, fields) ?? null;
+
   if (Object.keys(fields).length > 0 || role === null) {
     return { ok: false, fields };
   }
-  return { ok: true, value: { name, email, password, role } };
+  return { ok: true, value: { name, email, password, role, divisionId } };
+}
+
+export interface TeamMemberUpdateInput {
+  readonly role?: TeamRole;
+  readonly divisionId?: string | null;
+}
+
+/** Validate PATCH /members/[id]: role and/or divisionId, at least one field. */
+export function validateTeamMemberUpdate(
+  body: Record<string, unknown>,
+): ValidationResult<TeamMemberUpdateInput> {
+  const fields: Record<string, string> = {};
+  const value: { role?: TeamRole; divisionId?: string | null } = {};
+
+  if (Object.prototype.hasOwnProperty.call(body, 'role')) {
+    if (body.role === 'ADMIN' || body.role === 'MEMBER') value.role = body.role;
+    else fields.role = 'Role must be Admin or Member.';
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'divisionId')) {
+    const divisionId = readOptionalDivisionId(body, fields);
+    if (!fields.divisionId) value.divisionId = divisionId ?? null;
+  }
+
+  if (Object.keys(fields).length === 0 && value.role === undefined && value.divisionId === undefined) {
+    fields._form = 'No changes were sent.';
+  }
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, value };
 }

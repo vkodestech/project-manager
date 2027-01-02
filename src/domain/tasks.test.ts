@@ -7,9 +7,11 @@ import {
   nextPosition,
   planTaskMove,
   planTaskRemoval,
+  taskDelayInfo,
   todayDateOnly,
   validateTaskCreate,
   validateTaskMove,
+  validateTaskSchedule,
   validateTaskUpdate,
   type BoardColumns,
 } from './tasks';
@@ -30,6 +32,7 @@ describe('validateTaskCreate', () => {
         priority: 'MEDIUM',
         assigneeId: null,
         dueDate: null,
+        deadline: null,
       },
     });
   });
@@ -42,6 +45,7 @@ describe('validateTaskCreate', () => {
       priority: 'URGENT',
       assigneeId: 'user_1',
       dueDate: '2026-12-31',
+      deadline: '2027-01-05',
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -52,6 +56,7 @@ describe('validateTaskCreate', () => {
         priority: 'URGENT',
         assigneeId: 'user_1',
         dueDate: '2026-12-31',
+        deadline: '2027-01-05',
       });
     }
   });
@@ -84,6 +89,39 @@ describe('validateTaskCreate', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.fields.dueDate).toBeDefined();
     }
+  });
+
+  it('validates deadline format and requires deadline on or after due date', () => {
+    for (const deadline of ['2026-02-30', '31-12-2026', 'tomorrow', 20261231]) {
+      const result = validateTaskCreate({ title: 'Task', deadline });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.fields.deadline).toBeDefined();
+    }
+    const beforeDue = validateTaskCreate({
+      title: 'Task',
+      dueDate: '2026-12-31',
+      deadline: '2026-12-30',
+    });
+    expect(beforeDue.ok).toBe(false);
+    if (!beforeDue.ok) expect(beforeDue.fields.deadline).toContain('on or after');
+    expect(
+      validateTaskCreate({ title: 'Task', dueDate: '2026-12-31', deadline: '2026-12-31' }).ok,
+    ).toBe(true);
+    expect(validateTaskSchedule(null, '2026-12-31')).toBeNull();
+    expect(validateTaskSchedule('2026-12-31', '2026-12-30')).toEqual({
+      deadline: 'Deadline must be on or after the due date.',
+    });
+  });
+
+  it('validateTaskUpdate accepts deadline and null clears it', () => {
+    expect(validateTaskUpdate({ deadline: '2027-01-10' })).toEqual({
+      ok: true,
+      value: { deadline: '2027-01-10' },
+    });
+    expect(validateTaskUpdate({ deadline: null })).toEqual({
+      ok: true,
+      value: { deadline: null },
+    });
   });
 
   it('accepts past dates (flagged as overdue in the UI)', () => {
@@ -260,7 +298,69 @@ describe('dates & overdue', () => {
     expect(isTaskOverdue(null, '2026-12-31', 'TODO')).toBe(false);
   });
 
-  it('todayDateOnly uses UTC', () => {
+  it('todayDateOnly uses Asia/Jakarta', () => {
+    expect(todayDateOnly(new Date('2026-12-31T18:30:00Z'))).toBe('2027-01-01');
+    expect(todayDateOnly(new Date('2026-12-31T16:59:59Z'))).toBe('2026-12-31');
     expect(todayDateOnly(new Date('2026-12-31T23:30:00-05:00'))).toBe('2027-01-01');
+  });
+});
+
+describe('taskDelayInfo', () => {
+  const today = '2027-01-10';
+  const base = { dueDate: '2027-01-05', deadline: '2027-01-08', today };
+
+  it('returns NONE without a schedule', () => {
+    expect(
+      taskDelayInfo({ ...base, dueDate: null, deadline: null, status: 'TODO', completedAt: null }),
+    ).toEqual({ level: 'NONE', daysLateDue: 0, daysLateDeadline: 0 });
+  });
+
+  it('keeps open tasks ON_TRACK before the due date', () => {
+    expect(
+      taskDelayInfo({ ...base, dueDate: '2027-01-10', deadline: '2027-01-15', status: 'TODO', completedAt: null }),
+    ).toEqual({ level: 'ON_TRACK', daysLateDue: 0, daysLateDeadline: 0 });
+    expect(
+      taskDelayInfo({ ...base, dueDate: '2027-01-11', deadline: '2027-01-15', status: 'IN_PROGRESS', completedAt: null }),
+    ).toEqual({ level: 'ON_TRACK', daysLateDue: 0, daysLateDeadline: 0 });
+  });
+
+  it('marks open tasks DUE_PASSED between dueDate and deadline', () => {
+    expect(
+      taskDelayInfo({ ...base, deadline: '2027-01-12', status: 'IN_PROGRESS', completedAt: null }),
+    ).toEqual({ level: 'DUE_PASSED', daysLateDue: 5, daysLateDeadline: 0 });
+  });
+
+  it('marks open tasks DELAYED past the deadline', () => {
+    expect(
+      taskDelayInfo({ ...base, status: 'REVIEW', completedAt: null }),
+    ).toEqual({ level: 'DELAYED', daysLateDue: 5, daysLateDeadline: 2 });
+  });
+
+  it('marks open tasks with only a dueDate DELAYED when past due', () => {
+    expect(
+      taskDelayInfo({ ...base, deadline: null, status: 'TODO', completedAt: null }),
+    ).toEqual({ level: 'DELAYED', daysLateDue: 5, daysLateDeadline: 0 });
+  });
+
+  it('uses completedAt for DONE tasks', () => {
+    const completedAt = (date: string) => `${date}T10:00:00.000Z`;
+    expect(
+      taskDelayInfo({ ...base, status: 'DONE', completedAt: completedAt('2027-01-05') }),
+    ).toEqual({ level: 'DONE_ON_TIME', daysLateDue: 0, daysLateDeadline: 0 });
+    expect(
+      taskDelayInfo({ ...base, status: 'DONE', completedAt: completedAt('2027-01-07') }),
+    ).toEqual({ level: 'DONE_LATE', daysLateDue: 2, daysLateDeadline: 0 });
+    expect(
+      taskDelayInfo({ ...base, status: 'DONE', completedAt: completedAt('2027-01-10') }),
+    ).toEqual({ level: 'DONE_LATE', daysLateDue: 5, daysLateDeadline: 2 });
+  });
+
+  it('returns NONE for DONE tasks without completedAt or schedule', () => {
+    expect(
+      taskDelayInfo({ ...base, status: 'DONE', completedAt: null }),
+    ).toEqual({ level: 'NONE', daysLateDue: 0, daysLateDeadline: 0 });
+    expect(
+      taskDelayInfo({ ...base, dueDate: null, deadline: null, status: 'DONE', completedAt: '2027-01-10T00:00:00Z' }),
+    ).toEqual({ level: 'NONE', daysLateDue: 0, daysLateDeadline: 0 });
   });
 });

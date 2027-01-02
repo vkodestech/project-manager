@@ -10,8 +10,6 @@ import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   formatDateOnly,
-  isTaskOverdue,
-  todayDateOnly,
 } from '@/domain/tasks';
 import { requireUser } from '@/server/auth';
 import { listChecklistItems } from '@/server/checklists';
@@ -56,8 +54,16 @@ export default async function TaskDetailPage({ params }: Props) {
 
   const { project } = projectAccess;
   const archived = project.archivedAt !== null;
-  const date = formatDateOnly(task.dueDate);
-  const overdue = isTaskOverdue(task.dueDate, todayDateOnly(), task.status);
+  const dueDate = formatDateOnly(task.dueDate);
+  const deadlineDate = formatDateOnly(task.deadline);
+  const { delay } = task;
+  const lateDays = Math.max(delay.daysLateDeadline, delay.daysLateDue);
+  const dueBadgeTone =
+    delay.level === 'DELAYED'
+      ? 'danger'
+      : delay.level === 'DUE_PASSED' || delay.level === 'DONE_LATE'
+        ? 'warning'
+        : 'outline';
 
   return (
     <div className="page">
@@ -79,11 +85,49 @@ export default async function TaskDetailPage({ params }: Props) {
               <Icon name="users" size={13} />
               {task.assignee ? task.assignee.name : 'Unassigned'}
             </span>
-            {date ? (
-              <span className={cn('badge', overdue ? 'danger' : 'outline')}>
+            {dueDate ? (
+              <span className={cn('badge', dueBadgeTone)}>
                 <Icon name="clock" size={13} />
-                {overdue ? 'Overdue · ' : 'Due '}
-                {date}
+                {delay.level === 'DUE_PASSED'
+                  ? 'Due passed · '
+                  : delay.level === 'DELAYED'
+                    ? 'Overdue · '
+                    : 'Due '}
+                {dueDate}
+              </span>
+            ) : null}
+            {deadlineDate ? (
+              <span
+                className={cn(
+                  'badge',
+                  delay.level === 'DELAYED' && delay.daysLateDeadline > 0 ? 'danger' : 'outline',
+                )}
+              >
+                <Icon name="flag" size={13} />
+                {delay.level === 'DELAYED' && delay.daysLateDeadline > 0
+                  ? 'Past deadline · '
+                  : 'Deadline '}
+                {deadlineDate}
+              </span>
+            ) : null}
+            {delay.level === 'DUE_PASSED' ? (
+              <span className="badge warning">
+                Due passed · {delay.daysLateDue} {delay.daysLateDue === 1 ? 'day' : 'days'} late
+              </span>
+            ) : null}
+            {delay.level === 'DELAYED' ? (
+              <span className="badge danger">
+                Delayed · {lateDays} {lateDays === 1 ? 'day' : 'days'}{' '}
+                {delay.daysLateDeadline > 0 ? 'past deadline' : 'past due'}
+              </span>
+            ) : null}
+            {delay.level === 'DONE_ON_TIME' ? (
+              <span className="badge success">Done on time</span>
+            ) : null}
+            {delay.level === 'DONE_LATE' ? (
+              <span className="badge warning">
+                Done late · {lateDays} {lateDays === 1 ? 'day' : 'days'}{' '}
+                {delay.daysLateDeadline > 0 ? 'past deadline' : 'past due'}
               </span>
             ) : null}
             {archived ? (

@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 const DUPLICATE_NAME_MESSAGE = 'This project name is already used in this team.';
 
-/** GET /api/projects — list active team projects (?archived=1 for archive, ADMIN only; ?status= filters by status). */
+/** GET /api/projects — list projects (?archived=1 ADMIN archive; ?status= and ?divisionId= filters). */
 export async function GET(request: Request): Promise<Response> {
   return withApi(request, async () => {
     const auth = await requireApiTeam();
@@ -30,9 +30,13 @@ export async function GET(request: Request): Promise<Response> {
       status = rawStatus;
     }
 
+    const rawDivisionId = searchParams.get('divisionId');
+    const divisionId = rawDivisionId && rawDivisionId.trim() !== '' ? rawDivisionId.trim() : undefined;
+
     const projects = await listProjects(auth.teamId, {
       archived,
       ...(status ? { status } : {}),
+      ...(divisionId ? { divisionId } : {}),
     });
     return jsonOk({
       teamId: auth.teamId,
@@ -64,6 +68,12 @@ export async function POST(request: Request): Promise<Response> {
 
     const result = await createProject(auth.teamId, auth.user.id, parsed.value);
     if (!result.ok) {
+      if (result.code === 'DIVISION_NOT_FOUND') {
+        const message = 'The selected division does not exist in this team.';
+        return jsonError(422, 'VALIDATION_ERROR', message, {
+          fields: { divisionId: message },
+        });
+      }
       return jsonError(409, 'PROJECT_NAME_TAKEN', DUPLICATE_NAME_MESSAGE, {
         fields: { name: DUPLICATE_NAME_MESSAGE },
       });

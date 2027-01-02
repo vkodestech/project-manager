@@ -8,8 +8,11 @@ import {
   nextPosition,
   planTaskMove,
   planTaskRemoval,
+  taskDelayInfo,
+  todayDateOnly,
   utcDateToDateOnly,
   type TaskCreateInput,
+  type TaskDelayInfo,
   type TaskMoveInput,
   type TaskPriority,
   type TaskStatus,
@@ -27,6 +30,10 @@ export interface BoardTask {
   readonly assignee: { readonly id: string; readonly name: string } | null;
   /** Date without time, YYYY-MM-DD, or null. */
   readonly dueDate: string | null;
+  /** Date without time, YYYY-MM-DD, or null. */
+  readonly deadline: string | null;
+  readonly completedAt: string | null;
+  readonly delay: TaskDelayInfo;
   readonly position: number;
   readonly version: number;
   readonly fileCount: number;
@@ -40,6 +47,8 @@ export interface TeamMemberSummary {
   readonly name: string;
   readonly email: string;
   readonly role: TeamRole;
+  readonly divisionId: string | null;
+  readonly division: { readonly id: string; readonly name: string } | null;
 }
 
 const TASK_SELECT = {
@@ -49,6 +58,8 @@ const TASK_SELECT = {
   status: true,
   priority: true,
   dueDate: true,
+  deadline: true,
+  completedAt: true,
   position: true,
   version: true,
   createdAt: true,
@@ -60,7 +71,10 @@ const TASK_SELECT = {
 
 type TaskRow = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
-function mapTask(row: TaskRow): BoardTask {
+function mapTask(row: TaskRow, today: string = todayDateOnly()): BoardTask {
+  const dueDate = row.dueDate ? utcDateToDateOnly(row.dueDate) : null;
+  const deadline = row.deadline ? utcDateToDateOnly(row.deadline) : null;
+  const completedAt = row.completedAt ? row.completedAt.toISOString() : null;
   return {
     id: row.id,
     title: row.title,
@@ -68,7 +82,16 @@ function mapTask(row: TaskRow): BoardTask {
     status: row.status,
     priority: row.priority,
     assignee: row.assignee,
-    dueDate: row.dueDate ? utcDateToDateOnly(row.dueDate) : null,
+    dueDate,
+    deadline,
+    completedAt,
+    delay: taskDelayInfo({
+      dueDate,
+      deadline,
+      status: row.status,
+      completedAt,
+      today,
+    }),
     position: row.position,
     version: row.version,
     fileCount: row._count.files,
@@ -98,7 +121,8 @@ export async function listBoardTasks(projectId: string, teamId: string): Promise
     orderBy: [{ position: 'asc' }, { id: 'asc' }],
     select: TASK_SELECT,
   });
-  return rows.map(mapTask);
+  const today = todayDateOnly();
+  return rows.map((row) => mapTask(row, today));
 }
 
 /** Team members (ADMIN first, then name) for the assignee picker & Members page. */
@@ -108,6 +132,8 @@ export async function listTeamMembers(teamId: string): Promise<TeamMemberSummary
     select: {
       userId: true,
       role: true,
+      divisionId: true,
+      division: { select: { id: true, name: true } },
       user: { select: { name: true, email: true } },
     },
   });
@@ -117,6 +143,8 @@ export async function listTeamMembers(teamId: string): Promise<TeamMemberSummary
       name: row.user.name,
       email: row.user.email,
       role: row.role,
+      divisionId: row.divisionId,
+      division: row.division,
     }))
     .sort((a, b) => {
       if (a.role !== b.role) return a.role === 'ADMIN' ? -1 : 1;
@@ -142,6 +170,8 @@ export interface TaskAccess {
     readonly id: string;
     readonly projectId: string;
     readonly version: number;
+    readonly dueDate: Date | null;
+    readonly deadline: Date | null;
     readonly project: {
       readonly id: string;
       readonly teamId: string;
@@ -167,6 +197,8 @@ export async function getTaskAccess(
       id: true,
       projectId: true,
       version: true,
+      dueDate: true,
+      deadline: true,
       project: { select: { id: true, teamId: true, archivedAt: true } },
     },
   });
@@ -217,6 +249,8 @@ export async function createTask(
           priority: input.priority,
           assigneeId: input.assigneeId,
           dueDate: input.dueDate ? dateOnlyToUtcDate(input.dueDate) : null,
+          deadline: input.deadline ? dateOnlyToUtcDate(input.deadline) : null,
+          completedAt: input.status === 'DONE' ? new Date() : null,
           position,
           createdById: userId,
           files: files.length ? { create: files } : undefined,
@@ -255,6 +289,9 @@ export async function updateTask(
   if (input.assigneeId !== undefined) data.assigneeId = input.assigneeId;
   if (input.dueDate !== undefined) {
     data.dueDate = input.dueDate ? dateOnlyToUtcDate(input.dueDate) : null;
+  }
+  if (input.deadline !== undefined) {
+    data.deadline = input.deadline ? dateOnlyToUtcDate(input.deadline) : null;
   }
 
   return prisma.$transaction(async (tx) => {
@@ -302,7 +339,7 @@ export async function moveTask(
       await lockBoard(tx, project.id);
       const rows = await tx.task.findMany({
         where: { projectId: project.id, project: { teamId: project.teamId } },
-        select: { id: true, status: true, position: true, version: true },
+        select: { id: true, status: true, position: true, version: true, completedAt: true },
       });
       const target = rows.find((row) => row.id === taskId);
       if (!target) return { ok: false, code: 'NOT_FOUND' } as const;
@@ -325,11 +362,20 @@ export async function moveTask(
       const before = new Map(rows.map((row) => [row.id, `${row.status}:${row.position}`]));
       for (const assignment of plan.assignments) {
         if (before.get(assignment.id) === `${assignment.status}:${assignment.position}`) continue;
+        let completedAtUpdate: Date | null | undefined = undefined;
+        if (assignment.id === taskId) {
+          if (assignment.status === 'DONE' && target.status !== 'DONE') {
+            completedAtUpdate = new Date();
+          } else if (assignment.status !== 'DONE' && target.status === 'DONE') {
+            completedAtUpdate = null;
+          }
+        }
         const updated = await tx.task.updateMany({
           where: { id: assignment.id, projectId: project.id },
           data: {
             status: assignment.status,
             position: assignment.position,
+            ...(completedAtUpdate !== undefined ? { completedAt: completedAtUpdate } : {}),
             version: { increment: 1 },
           },
         });

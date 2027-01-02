@@ -61,6 +61,12 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
           fields: { name: DUPLICATE_NAME_MESSAGE },
         });
       }
+      if (result.code === 'DIVISION_NOT_FOUND') {
+        const message = 'The selected division does not exist in this team.';
+        return jsonError(422, 'VALIDATION_ERROR', message, {
+          fields: { divisionId: message },
+        });
+      }
       return jsonError(404, 'NOT_FOUND', 'Project not found.');
     }
     return jsonOk({ project: result.project });

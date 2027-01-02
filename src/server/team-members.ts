@@ -48,13 +48,14 @@ const ADD_MESSAGES = {
   ALREADY_MEMBER: 'This email is already a team member.',
   EMAIL_TAKEN:
     'This email is already registered. Use an invitation to add an existing account to this team.',
+  DIVISION_NOT_FOUND: 'The selected division does not exist in this team.',
 } as const;
 
 export type AddTeamMemberResult =
   | { readonly ok: true; readonly member: TeamMemberSummary }
   | {
       readonly ok: false;
-      readonly code: 'EMAIL_TAKEN' | 'ALREADY_MEMBER' | 'TEAM_NOT_FOUND';
+      readonly code: 'EMAIL_TAKEN' | 'ALREADY_MEMBER' | 'TEAM_NOT_FOUND' | 'DIVISION_NOT_FOUND';
       readonly message: string;
     };
 
@@ -71,6 +72,7 @@ export async function addTeamMemberDirectly(params: {
   readonly email: string;
   readonly password: string;
   readonly role: TeamRole;
+  readonly divisionId?: string | null;
 }): Promise<AddTeamMemberResult> {
   const email = normalizeEmail(params.email);
   const passwordHash = await hashPassword(params.password);
@@ -84,6 +86,17 @@ export async function addTeamMemberDirectly(params: {
       });
       if (!team) {
         return { ok: false, code: 'TEAM_NOT_FOUND', message: ADD_MESSAGES.TEAM_NOT_FOUND };
+      }
+
+      let division: { id: string; name: string } | null = null;
+      if (params.divisionId) {
+        division = await tx.division.findFirst({
+          where: { id: params.divisionId, teamId: params.teamId },
+          select: { id: true, name: true },
+        });
+        if (!division) {
+          return { ok: false, code: 'DIVISION_NOT_FOUND', message: ADD_MESSAGES.DIVISION_NOT_FOUND };
+        }
       }
 
       const existingUser = await tx.user.findUnique({
@@ -108,7 +121,12 @@ export async function addTeamMemberDirectly(params: {
         select: { id: true, name: true, email: true },
       });
       await tx.teamMembership.create({
-        data: { teamId: params.teamId, userId: user.id, role: params.role },
+        data: {
+          teamId: params.teamId,
+          userId: user.id,
+          role: params.role,
+          divisionId: params.divisionId ?? null,
+        },
       });
       return {
         ok: true,
@@ -117,6 +135,8 @@ export async function addTeamMemberDirectly(params: {
           name: user.name,
           email: user.email,
           role: params.role,
+          divisionId: division?.id ?? null,
+          division,
         },
       };
     });
@@ -151,6 +171,64 @@ export async function changeTeamMemberRole(
       }
     }
     return { ok: true as const };
+  });
+
+  if (!result.ok) return result;
+  return { ok: true, members: await listTeamMembers(teamId) };
+}
+
+export type UpdateTeamMemberResult =
+  | { readonly ok: true; readonly members: TeamMemberSummary[] }
+  | {
+      readonly ok: false;
+      readonly code: 'NOT_FOUND' | 'LAST_ADMIN' | 'DIVISION_NOT_FOUND';
+      readonly message: string;
+    };
+
+/**
+ * Update a member's role and/or division atomically (ADMIN only). Role changes
+ * preserve the last-ADMIN invariant; divisionId is validated against the team
+ * so a member cannot be assigned another team's division.
+ */
+export async function updateTeamMember(
+  teamId: string,
+  targetUserId: string,
+  input: { readonly role?: TeamRole; readonly divisionId?: string | null },
+): Promise<UpdateTeamMemberResult> {
+  const result = await prisma.$transaction(async (tx): Promise<UpdateTeamMemberResult> => {
+    await lockTeam(tx, teamId);
+    const members = await membersForUpdate(tx, teamId);
+
+    if (input.role !== undefined) {
+      const decision = decideChangeMemberRole(members, targetUserId, input.role);
+      if (!decision.ok) return policyFailure(decision.code, decision.message);
+    }
+
+    if (input.divisionId !== undefined && input.divisionId !== null) {
+      const division = await tx.division.findFirst({
+        where: { id: input.divisionId, teamId },
+        select: { id: true },
+      });
+      if (!division) {
+        return {
+          ok: false,
+          code: 'DIVISION_NOT_FOUND',
+          message: ADD_MESSAGES.DIVISION_NOT_FOUND,
+        };
+      }
+    }
+
+    const updated = await tx.teamMembership.updateMany({
+      where: { teamId, userId: targetUserId },
+      data: {
+        ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(input.divisionId !== undefined ? { divisionId: input.divisionId } : {}),
+      },
+    });
+    if (updated.count === 0) {
+      return { ok: false, code: 'NOT_FOUND', message: 'Member not found.' };
+    }
+    return { ok: true, members: [] };
   });
 
   if (!result.ok) return result;

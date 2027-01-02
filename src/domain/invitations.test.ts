@@ -203,11 +203,11 @@ describe('invitation creation input validation', () => {
   it('accepts a valid email and role, then normalizes the email', () => {
     expect(validateInvitationCreate({ email: '  Candidate@Example.COM ', role: 'MEMBER' })).toEqual({
       ok: true,
-      value: { email: 'candidate@example.com', role: 'MEMBER' },
+      value: { email: 'candidate@example.com', role: 'MEMBER', divisionId: null },
     });
     expect(validateInvitationCreate({ email: 'admin@example.com', role: 'ADMIN' })).toEqual({
       ok: true,
-      value: { email: 'admin@example.com', role: 'ADMIN' },
+      value: { email: 'admin@example.com', role: 'ADMIN', divisionId: null },
     });
   });
 

@@ -41,12 +41,14 @@ export type TeamAction =
   | 'manage_tasks'
   | 'invite_members'
   | 'manage_members'
+  | 'manage_divisions'
   | 'manage_team';
 
 /** Actions that only an ADMIN of the same team may perform. */
 export const ADMIN_ONLY_TEAM_ACTIONS: ReadonlySet<TeamAction> = new Set<TeamAction>([
   'invite_members',
   'manage_members',
+  'manage_divisions',
   'manage_team',
 ]);
 
